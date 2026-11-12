@@ -171,6 +171,39 @@ body {
     background-color: #f8f9fc;
 }
 
+.table th.sortable-header {
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    white-space: nowrap;
+    transition: background-color 0.15s ease-in-out, color 0.15s ease-in-out;
+}
+
+.table th.sortable-header:hover {
+    background-color: #eaecf4;
+    color: #4e73df;
+}
+
+.table th.sortable-header.active-sort {
+    background-color: #eef2fb;
+    color: #4e73df;
+}
+
+.table th.sortable-header .sort-icon {
+    font-size: 0.78rem;
+    opacity: 0.35;
+    transition: opacity 0.15s ease-in-out, color 0.15s ease-in-out;
+}
+
+.table th.sortable-header:hover .sort-icon {
+    opacity: 0.75;
+}
+
+.table th.sortable-header.active-sort .sort-icon {
+    opacity: 1;
+    color: #4e73df;
+}
+
 .table td {
     vertical-align: middle;
 }
@@ -276,6 +309,20 @@ body {
         background-color: #252525;
         color: #b0b0b0;
         border-color: #333333;
+    }
+
+    .table th.sortable-header:hover {
+        background-color: #2f2f2f;
+        color: #8da2fb;
+    }
+
+    .table th.sortable-header.active-sort {
+        background-color: #2a3042;
+        color: #8da2fb;
+    }
+
+    .table th.sortable-header.active-sort .sort-icon {
+        color: #8da2fb;
     }
 
     .table td {

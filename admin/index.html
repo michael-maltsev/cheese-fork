@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="/modules/bootstrap-rtl/css/bootstrap.min.css">
     <link rel="stylesheet" href="/modules/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="/components/roles/roles.css?v=5">
-    <link rel="stylesheet" href="/admin/admin.css?v=9">
+    <link rel="stylesheet" href="/admin/admin.css?v=10">
 </head>
 <body>
 
@@ -224,12 +224,24 @@
                                 <table class="table table-hover align-middle mb-0" id="admin-users-table">
                                     <thead>
                                         <tr>
-                                            <th>משתמש</th>
-                                            <th>דוא״ל</th>
-                                            <th>מזהה משתמש (UID)</th>
-                                            <th>רמת הרשאה (Level)</th>
-                                            <th>חברים</th>
-                                            <th>נראה לאחרונה</th>
+                                            <th class="sortable-header" data-sort="username" role="button" tabindex="0" aria-sort="none" title="מיין לפי שם משתמש">
+                                                משתמש <i class="fas fa-sort sort-icon mr-1"></i>
+                                            </th>
+                                            <th class="sortable-header" data-sort="email" role="button" tabindex="0" aria-sort="none" title="מיין לפי דוא״ל">
+                                                דוא״ל <i class="fas fa-sort sort-icon mr-1"></i>
+                                            </th>
+                                            <th class="sortable-header" data-sort="uid" role="button" tabindex="0" aria-sort="none" title="מיין לפי מזהה משתמש (UID)">
+                                                מזהה משתמש (UID) <i class="fas fa-sort sort-icon mr-1"></i>
+                                            </th>
+                                            <th class="sortable-header" data-sort="level" role="button" tabindex="0" aria-sort="none" title="מיין לפי רמת הרשאה">
+                                                רמת הרשאה (Level) <i class="fas fa-sort sort-icon mr-1"></i>
+                                            </th>
+                                            <th class="sortable-header" data-sort="friends" role="button" tabindex="0" aria-sort="none" title="מיין לפי מספר חברים">
+                                                חברים <i class="fas fa-sort sort-icon mr-1"></i>
+                                            </th>
+                                            <th class="sortable-header" data-sort="lastSeen" role="button" tabindex="0" aria-sort="none" title="מיין לפי נראה לאחרונה">
+                                                נראה לאחרונה <i class="fas fa-sort sort-icon mr-1"></i>
+                                            </th>
                                             <th class="text-center">פעולות</th>
                                         </tr>
                                     </thead>
@@ -622,6 +634,6 @@
     <script src="https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore-compat.js"></script>
     <script src="/components/notifications/notifications.js?v=21"></script>
     <script src="/components/roles/roles.js?v=10"></script>
-    <script src="/admin/admin.js?v=17"></script>
+    <script src="/admin/admin.js?v=18"></script>
 </body>
 </html>

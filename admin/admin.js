@@ -26,6 +26,8 @@
     var currentUserLevel = 0;
     var allUsers = [];
     var userToDelete = null;
+    var usersSortColumn = null;
+    var usersSortDirection = 'asc';
 
     // Current user's capabilities
     var currentUserPermissions = {
@@ -84,6 +86,7 @@
     var searchInput = $('#admin-search-input');
     var roleFilter = $('#admin-role-filter');
     var usersTableBody = $('#admin-users-tbody');
+    var usersTableHeaders = $('#admin-users-table thead th.sortable-header');
     var noUsersPlaceholder = $('#admin-no-users');
     var refreshUsersBtn = $('#admin-refresh-users-btn');
 
@@ -627,6 +630,95 @@
         };
     }
 
+    function sortUsersList(usersList) {
+        var sorted = usersList.slice();
+        if (!usersSortColumn) {
+            sorted.sort(function (a, b) {
+                if (a.level === 1 && b.level !== 1) return -1;
+                if (a.level !== 1 && b.level === 1) return 1;
+                return (a.username || '').localeCompare(b.username || '', 'he', { sensitivity: 'base' });
+            });
+            return sorted;
+        }
+
+        var dirMultiplier = (usersSortDirection === 'desc') ? -1 : 1;
+
+        sorted.sort(function (a, b) {
+            var cmp = 0;
+
+            if (usersSortColumn === 'username') {
+                cmp = (a.username || '').localeCompare(b.username || '', 'he', { sensitivity: 'base' });
+            } else if (usersSortColumn === 'email') {
+                cmp = (a.email || '').localeCompare(b.email || '', undefined, { sensitivity: 'base' });
+            } else if (usersSortColumn === 'uid') {
+                cmp = (a.uid || '').localeCompare(b.uid || '', undefined, { sensitivity: 'base' });
+            } else if (usersSortColumn === 'level') {
+                cmp = (a.level || 0) - (b.level || 0);
+            } else if (usersSortColumn === 'friends') {
+                var aFriends = Array.isArray(a.friends) ? a.friends.length : 0;
+                var bFriends = Array.isArray(b.friends) ? b.friends.length : 0;
+                cmp = aFriends - bFriends;
+            } else if (usersSortColumn === 'lastSeen') {
+                var aTime = (a.lastSeen instanceof Date && !isNaN(a.lastSeen.getTime())) ? a.lastSeen.getTime() : 0;
+                var bTime = (b.lastSeen instanceof Date && !isNaN(b.lastSeen.getTime())) ? b.lastSeen.getTime() : 0;
+                cmp = aTime - bTime;
+            }
+
+            if (cmp === 0) {
+                cmp = (a.username || '').localeCompare(b.username || '', 'he', { sensitivity: 'base' });
+            }
+            if (cmp === 0) {
+                cmp = (a.uid || '').localeCompare(b.uid || '');
+            }
+
+            return cmp * dirMultiplier;
+        });
+
+        return sorted;
+    }
+
+    function updateUsersSortHeadersUI() {
+        usersTableHeaders.each(function () {
+            var th = $(this);
+            var col = th.attr('data-sort');
+            var icon = th.find('.sort-icon');
+
+            if (col === usersSortColumn) {
+                th.addClass('active-sort');
+                th.attr('aria-sort', usersSortDirection === 'asc' ? 'ascending' : 'descending');
+                icon.removeClass('fa-sort fa-sort-up fa-sort-down')
+                    .addClass(usersSortDirection === 'asc' ? 'fa-sort-up' : 'fa-sort-down');
+            } else {
+                th.removeClass('active-sort');
+                th.attr('aria-sort', 'none');
+                icon.removeClass('fa-sort-up fa-sort-down').addClass('fa-sort');
+            }
+        });
+    }
+
+    function handleUsersHeaderSort(col) {
+        if (!col) return;
+        if (usersSortColumn === col) {
+            usersSortDirection = (usersSortDirection === 'asc') ? 'desc' : 'asc';
+        } else {
+            usersSortColumn = col;
+            usersSortDirection = 'asc';
+        }
+        updateUsersSortHeadersUI();
+        renderUsersTable();
+    }
+
+    usersTableHeaders.on('click', function () {
+        handleUsersHeaderSort($(this).attr('data-sort'));
+    });
+
+    usersTableHeaders.on('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ' || e.keyCode === 13 || e.keyCode === 32) {
+            e.preventDefault();
+            handleUsersHeaderSort($(this).attr('data-sort'));
+        }
+    });
+
     function renderUsersTable() {
         var q = (searchInput.val() || '').trim().toLowerCase();
         var selectedRole = roleFilter.val();
@@ -646,6 +738,8 @@
 
             return matchName || matchEmail || matchUid;
         });
+
+        filtered = sortUsersList(filtered);
 
         usersTableBody.empty();
 
