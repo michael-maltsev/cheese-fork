@@ -22,6 +22,8 @@
 
     // UI components.
     var loginDialog = null;
+    var firebaseUI = null;
+    var firebaseUIConfig = null;
     var courseSelect = null;
     var courseButtonList = null;
     var courseExamInfo = null;
@@ -703,6 +705,8 @@
 
                 gtag('event', 'navbar-login');
 
+                resetFirebaseAuthUI();
+
                 if (loginDialog) {
                     loginDialog.open();
                     return;
@@ -1256,12 +1260,14 @@
                             var friendCourseSelections = $.extend(true, {}, data[courseKey] || {});
 
                             // Also check for flat keys with dot notation (e.g. "202601_00140003.הרצאה")
-                            // in case they were written by previous versions
+                            // in case they were written by previous versions.
+                            // Nested map entries are newer and take precedence over legacy flat keys.
                             var prefix = courseKey + '.';
                             Object.keys(data).forEach(function (key) {
                                 if (key.indexOf(prefix) === 0) {
                                     var lessonType = key.slice(prefix.length);
-                                    if (data[key] !== undefined && data[key] !== null && typeof data[key] !== 'object') {
+                                    if (friendCourseSelections[lessonType] === undefined &&
+                                        data[key] !== undefined && data[key] !== null && typeof data[key] !== 'object') {
                                         friendCourseSelections[lessonType] = data[key];
                                     }
                                 }
@@ -1447,9 +1453,15 @@
         }, function () {});
     }
 
+    function resetFirebaseAuthUI() {
+        if (firebaseUI && firebaseUIConfig) {
+            firebaseUI.start('#firebaseui-auth-container', firebaseUIConfig);
+        }
+    }
+
     function firebaseAuthUIInit(onInitialized) {
         // FirebaseUI config.
-        var uiConfig = {
+        firebaseUIConfig = {
             // Opens IDP Providers sign-in flow in a popup.
             signInFlow: 'popup',
             signInOptions: [
@@ -1490,7 +1502,7 @@
         };
 
         // Initialize the FirebaseUI Widget using Firebase.
-        var firebaseUI = new firebaseui.auth.AuthUI(firebase.auth());
+        firebaseUI = new firebaseui.auth.AuthUI(firebase.auth());
 
         var authInitialized = false;
 
@@ -1566,7 +1578,7 @@
             $('#top-navbar-logout').addClass('d-none');
             $('#top-navbar-login').removeClass('d-none');
             $('#top-navbar-share').find('a').addClass('disabled').tooltip('enable');
-            firebaseUI.start('#firebaseui-auth-container', uiConfig);
+            firebaseUI.start('#firebaseui-auth-container', firebaseUIConfig);
         }
     }
 
@@ -1721,6 +1733,7 @@
         var courseKey = currentSemester + '_' + course;
 
         currentSavedSession = currentSavedSession || {};
+        var oldCourseSelections = currentSavedSession[courseKey] || {};
         currentSavedSession[semesterCoursesKey] = (currentSavedSession[semesterCoursesKey] || []).filter(function (item) {
             return item !== course;
         });
@@ -1732,6 +1745,9 @@
             input[semesterCoursesKey] = firebase.firestore.FieldValue.arrayRemove(course);
             input[courseKey] = firebase.firestore.FieldValue.delete();
             input[metadataCourseKey] = firebase.firestore.FieldValue.delete();
+            Object.keys(oldCourseSelections).forEach(function (lessonType) {
+                input[courseKey + '.' + lessonType] = firebase.firestore.FieldValue.delete();
+            });
             doc.set(input, { merge: true }).catch(function (err) {
                 console.warn('Firestore selectedCourseUnsave failed:', err);
             });
@@ -1763,6 +1779,7 @@
         if (doc) {
             var input = {};
             input[courseKey] = currentSavedSession[courseKey];
+            input[courseKey + '.' + lessonType] = firebase.firestore.FieldValue.delete();
             doc.set(input, { merge: true }).catch(function (err) {
                 console.warn('Firestore selectedLessonSave failed:', err);
             });
@@ -1785,14 +1802,12 @@
 
         var doc = firestoreAuthenticatedUserDoc();
         if (doc) {
-            var updateInput = {};
-            updateInput[courseKey + '.' + lessonType] = firebase.firestore.FieldValue.delete();
-            doc.update(updateInput).catch(function () {
-                var setInput = {};
-                setInput[courseKey] = currentSavedSession[courseKey];
-                doc.set(setInput, { merge: true }).catch(function (err) {
-                    console.warn('Firestore selectedLessonUnsave failed:', err);
-                });
+            var setInput = {};
+            setInput[courseKey] = $.extend({}, currentSavedSession[courseKey]);
+            setInput[courseKey][lessonType] = firebase.firestore.FieldValue.delete();
+            setInput[courseKey + '.' + lessonType] = firebase.firestore.FieldValue.delete();
+            doc.set(setInput, { merge: true }).catch(function (err) {
+                console.warn('Firestore selectedLessonUnsave failed:', err);
             });
         }
         try {
@@ -1815,6 +1830,7 @@
         if (doc) {
             var input = {};
             input[semesterCustomEventsKey] = currentSavedSession[semesterCustomEventsKey];
+            input[semesterCustomEventsKey + '.' + eventId] = firebase.firestore.FieldValue.delete();
             doc.set(input, { merge: true }).catch(function (err) {
                 console.warn('Firestore customEventSave failed:', err);
             });
@@ -1837,14 +1853,12 @@
 
         var doc = firestoreAuthenticatedUserDoc();
         if (doc) {
-            var updateInput = {};
-            updateInput[semesterCustomEventsKey + '.' + eventId] = firebase.firestore.FieldValue.delete();
-            doc.update(updateInput).catch(function () {
-                var setInput = {};
-                setInput[semesterCustomEventsKey] = currentSavedSession[semesterCustomEventsKey];
-                doc.set(setInput, { merge: true }).catch(function (err) {
-                    console.warn('Firestore customEventUnsave failed:', err);
-                });
+            var setInput = {};
+            setInput[semesterCustomEventsKey] = $.extend({}, currentSavedSession[semesterCustomEventsKey]);
+            setInput[semesterCustomEventsKey][eventId] = firebase.firestore.FieldValue.delete();
+            setInput[semesterCustomEventsKey + '.' + eventId] = firebase.firestore.FieldValue.delete();
+            doc.set(setInput, { merge: true }).catch(function (err) {
+                console.warn('Firestore customEventUnsave failed:', err);
             });
         }
         try {
@@ -2076,68 +2090,68 @@
                     }
                 }
 
-                var session = savedSessionFromFirestoreData(result.exists ? result.data() : {});
+                var rawData = (result.exists && result.data()) ? result.data() : {};
+                var session = savedSessionFromFirestoreData(rawData);
                 var semesterCoursesKey = currentSemester + '_courses';
+                var semesterCustomEventsKey = currentSemester + '_custom_events';
 
-                // Safety guard against race conditions:
-                // If remote snapshot is empty or doesn't exist, but user already has courses (e.g. from localStorage or added recently)
-                var localSession = savedSessionFromLocalStorage();
-                if (!result.exists || !session[semesterCoursesKey] || session[semesterCoursesKey].length === 0) {
+                // Clean up any legacy flat dot-notation keys for the current semester in Firestore
+                // and migrate their values into the nested course/custom_events maps.
+                if (result.exists) {
+                    var semesterKeyPrefix = currentSemester + '_';
+                    var legacyCleanupInput = {};
+                    var hasLegacyDotKeys = false;
+                    Object.keys(rawData).forEach(function (key) {
+                        if (key.indexOf(semesterKeyPrefix) === 0 && key.indexOf('.') !== -1) {
+                            legacyCleanupInput[key] = firebase.firestore.FieldValue.delete();
+                            hasLegacyDotKeys = true;
+                        }
+                    });
+                    if (hasLegacyDotKeys) {
+                        (session[semesterCoursesKey] || []).forEach(function (course) {
+                            var courseKey = currentSemester + '_' + course;
+                            if (session[courseKey]) {
+                                legacyCleanupInput[courseKey] = session[courseKey];
+                            }
+                        });
+                        if (session[semesterCustomEventsKey]) {
+                            legacyCleanupInput[semesterCustomEventsKey] = session[semesterCustomEventsKey];
+                        }
+                        doc.set(legacyCleanupInput, { merge: true }).catch(function () {});
+                    }
+                }
+
+                // Safety guard against initial-load race conditions:
+                // Only on initial load (!firstDataLoaded), if remote snapshot has never had courses initialized
+                // or user already added courses to the UI while waiting for the first snapshot:
+                if (!firstDataLoaded && (!result.exists || !session[semesterCoursesKey] || session[semesterCoursesKey].length === 0)) {
+                    var localSession = savedSessionFromLocalStorage();
                     var currentCoursesInUI = courseButtonList.getCourseNumbers(true);
 
                     if (currentCoursesInUI && currentCoursesInUI.length > 0) {
                         // User already has courses on screen (e.g. added before snapshot or from fallback), don't wipe them!
-                        session = currentSavedSession || localSession || session;
+                        session = (currentSavedSession && currentSavedSession[semesterCoursesKey] && currentSavedSession[semesterCoursesKey].length > 0) ?
+                            currentSavedSession : (localSession || session);
                         if (session && session[semesterCoursesKey] && session[semesterCoursesKey].length > 0) {
                             doc.set(session, { merge: true }).catch(function () {});
                         }
-                    } else if (localSession && localSession[semesterCoursesKey] && localSession[semesterCoursesKey].length > 0 && !result.exists) {
-                        // Document doesn't exist in Firestore, but localStorage has saved schedule - migrate it!
+                    } else if (localSession && localSession[semesterCoursesKey] && localSession[semesterCoursesKey].length > 0 &&
+                               (!result.exists || !(semesterCoursesKey in rawData))) {
+                        // Document doesn't exist in Firestore (or only has displayName), but localStorage has saved schedule - migrate it!
                         session = localSession;
                         doc.set(session, { merge: true }).catch(function () {});
                     }
-                } else {
-                    // Remote document exists and has courses.
-                    // Preserve any locally selected lessons/events that might be missing from remote:
-                    (session[semesterCoursesKey] || []).forEach(function (course) {
-                        var courseKey = currentSemester + '_' + course;
-                        session[courseKey] = session[courseKey] || {};
-                        if (Object.keys(session[courseKey]).length === 0) {
-                            if (currentSavedSession && currentSavedSession[courseKey] && Object.keys(currentSavedSession[courseKey]).length > 0) {
-                                session[courseKey] = $.extend(true, {}, currentSavedSession[courseKey]);
-                                var saveInput = {};
-                                saveInput[courseKey] = session[courseKey];
-                                doc.set(saveInput, { merge: true }).catch(function () {});
-                            } else if (localSession && localSession[courseKey] && Object.keys(localSession[courseKey]).length > 0) {
-                                session[courseKey] = $.extend(true, {}, localSession[courseKey]);
-                                var saveInput = {};
-                                saveInput[courseKey] = session[courseKey];
-                                doc.set(saveInput, { merge: true }).catch(function () {});
-                            }
-                        }
-                    });
-
-                    var semesterCustomEventsKey = currentSemester + '_custom_events';
-                    session[semesterCustomEventsKey] = session[semesterCustomEventsKey] || {};
-                    if (Object.keys(session[semesterCustomEventsKey]).length === 0) {
-                        if (currentSavedSession && currentSavedSession[semesterCustomEventsKey] && Object.keys(currentSavedSession[semesterCustomEventsKey]).length > 0) {
-                            session[semesterCustomEventsKey] = $.extend(true, {}, currentSavedSession[semesterCustomEventsKey]);
-                            var saveInput = {};
-                            saveInput[semesterCustomEventsKey] = session[semesterCustomEventsKey];
-                            doc.set(saveInput, { merge: true }).catch(function () {});
-                        } else if (localSession && localSession[semesterCustomEventsKey] && Object.keys(localSession[semesterCustomEventsKey]).length > 0) {
-                            session[semesterCustomEventsKey] = $.extend(true, {}, localSession[semesterCustomEventsKey]);
-                            var saveInput = {};
-                            saveInput[semesterCustomEventsKey] = session[semesterCustomEventsKey];
-                            doc.set(saveInput, { merge: true }).catch(function () {});
-                        }
-                    }
                 }
 
-                setScheduleFromSavedSession(session, !firstDataLoaded);
+                syncSavedSessionToLocalStorage(session);
+
+                var sessionChanged = !firstDataLoaded || !areSavedSessionsEqual(session, currentSavedSession);
+                if (sessionChanged) {
+                    setScheduleFromSavedSession(session, firstDataLoaded);
+                }
 
                 if (shouldEnableMetadataDiff()) {
-                    var metadata = savedMetadataFromFirestoreData(result.exists ? result.data() : {});
+                    var metadata = savedMetadataFromFirestoreData(rawData);
                     metadataDiff = metadata ? computeMetadataDiff(metadata) : null;
                     onMetadataDiffChange();
                 } else {
@@ -2152,7 +2166,7 @@
                     if (typeof onLoadedFunc === 'function') {
                         onLoadedFunc();
                     }
-                } else {
+                } else if (sessionChanged) {
                     onSavedSessionChange();
                 }
             }, function (error) {
@@ -2266,6 +2280,75 @@
         return metadata;
     }
 
+    function syncSavedSessionToLocalStorage(session) {
+        if (!session) {
+            return;
+        }
+        var semesterCoursesKey = currentSemester + '_courses';
+        var semesterCustomEventsKey = currentSemester + '_custom_events';
+        try {
+            var courses = session[semesterCoursesKey] || [];
+            localStorage.setItem(semesterCoursesKey, JSON.stringify(courses));
+            courses.forEach(function (course) {
+                var courseKey = currentSemester + '_' + course;
+                localStorage.setItem(courseKey, JSON.stringify(session[courseKey] || {}));
+            });
+            localStorage.setItem(semesterCustomEventsKey, JSON.stringify(session[semesterCustomEventsKey] || {}));
+        } catch (e) {
+            // localStorage is not available in IE/Edge when running from a local file.
+        }
+    }
+
+    function areSavedSessionsEqual(sessionA, sessionB) {
+        if (!sessionA || !sessionB) {
+            return false;
+        }
+        var semesterCoursesKey = currentSemester + '_courses';
+        var coursesA = sessionA[semesterCoursesKey] || [];
+        var coursesB = sessionB[semesterCoursesKey] || [];
+        if (coursesA.length !== coursesB.length) {
+            return false;
+        }
+        for (var i = 0; i < coursesA.length; i++) {
+            if (coursesA[i] !== coursesB[i]) {
+                return false;
+            }
+        }
+        for (var j = 0; j < coursesA.length; j++) {
+            var courseKey = currentSemester + '_' + coursesA[j];
+            var lessonsA = sessionA[courseKey] || {};
+            var lessonsB = sessionB[courseKey] || {};
+            var keysA = Object.keys(lessonsA);
+            var keysB = Object.keys(lessonsB);
+            if (keysA.length !== keysB.length) {
+                return false;
+            }
+            for (var k = 0; k < keysA.length; k++) {
+                var lType = keysA[k];
+                if (lessonsA[lType] !== lessonsB[lType]) {
+                    return false;
+                }
+            }
+        }
+        var semesterCustomEventsKey = currentSemester + '_custom_events';
+        var eventsA = sessionA[semesterCustomEventsKey] || {};
+        var eventsB = sessionB[semesterCustomEventsKey] || {};
+        var evKeysA = Object.keys(eventsA);
+        var evKeysB = Object.keys(eventsB);
+        if (evKeysA.length !== evKeysB.length) {
+            return false;
+        }
+        for (var m = 0; m < evKeysA.length; m++) {
+            var evId = evKeysA[m];
+            var evA = eventsA[evId];
+            var evB = eventsB[evId];
+            if (!evA || !evB || evA.title !== evB.title || evA.start !== evB.start || evA.end !== evB.end) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     function savedSessionFromFirestoreData(data) {
         // Returns only the data relevant to the current semester from data.
         var semesterCoursesKey = currentSemester + '_courses';
@@ -2276,12 +2359,14 @@
             session[courseKey] = $.extend(true, {}, data[courseKey] || {});
 
             // Also check for flat keys with dot notation (e.g. "202601_00140003.הרצאה")
-            // in case they were written by previous versions
+            // in case they were written by previous versions.
+            // Nested map entries are newer and take precedence over legacy flat keys.
             var prefix = courseKey + '.';
             Object.keys(data).forEach(function (key) {
                 if (key.indexOf(prefix) === 0) {
                     var lessonType = key.slice(prefix.length);
-                    if (data[key] !== undefined && data[key] !== null && typeof data[key] !== 'object') {
+                    if (session[courseKey][lessonType] === undefined &&
+                        data[key] !== undefined && data[key] !== null && typeof data[key] !== 'object') {
                         session[courseKey][lessonType] = data[key];
                     }
                 }
@@ -2294,7 +2379,7 @@
         Object.keys(data).forEach(function (key) {
             if (key.indexOf(customEventsPrefix) === 0) {
                 var eventId = key.slice(customEventsPrefix.length);
-                if (data[key]) {
+                if (session[semesterCustomEventsKey][eventId] === undefined && data[key]) {
                     session[semesterCustomEventsKey][eventId] = data[key];
                 }
             }
@@ -2381,10 +2466,32 @@
 
             removeKeys.forEach(function (key) {
                 input[key] = firebase.firestore.FieldValue.delete();
+                var oldRemovedMap = currentSession[key];
+                if (oldRemovedMap && typeof oldRemovedMap === 'object' && !Array.isArray(oldRemovedMap)) {
+                    Object.keys(oldRemovedMap).forEach(function (subKey) {
+                        input[key + '.' + subKey] = firebase.firestore.FieldValue.delete();
+                    });
+                }
             });
 
             newKeys.forEach(function (key) {
-                input[key] = sessionToRestore[key];
+                var targetVal = sessionToRestore[key];
+                if (targetVal && typeof targetVal === 'object' && !Array.isArray(targetVal)) {
+                    var mapWithDeletes = $.extend({}, targetVal);
+                    var oldMap = currentSession[key] || {};
+                    Object.keys(oldMap).forEach(function (subKey) {
+                        if (mapWithDeletes[subKey] === undefined) {
+                            mapWithDeletes[subKey] = firebase.firestore.FieldValue.delete();
+                        }
+                        input[key + '.' + subKey] = firebase.firestore.FieldValue.delete();
+                    });
+                    Object.keys(targetVal).forEach(function (subKey) {
+                        input[key + '.' + subKey] = firebase.firestore.FieldValue.delete();
+                    });
+                    input[key] = mapWithDeletes;
+                } else {
+                    input[key] = targetVal;
+                }
             });
 
             newMetadataCourses.forEach(function (course) {

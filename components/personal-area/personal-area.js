@@ -70,92 +70,22 @@ var PersonalArea = (function () {
         }
 
         var userRef = this.firestoreDb.collection('users').doc(user.uid);
+        var hasUpdatedLastSeen = false;
+        var isVerifyingServerDoc = false;
+        var lastNotifiedUsername = null;
 
-        // Update lastSeen timestamp on sign-in / login
-        userRef.set({
-            lastSeen: firebase.firestore.FieldValue.serverTimestamp()
-        }, { merge: true }).catch(function (err) {
-            console.warn('Failed to update lastSeen timestamp:', err);
-        });
-
-        this.unsubscribeUserDoc = userRef.onSnapshot(function (snapshot) {
-            if (snapshot.metadata && snapshot.metadata.fromCache && !snapshot.exists) {
-                return;
-            }
-
-            var data = snapshot.exists ? snapshot.data() : {};
-            var defaultUsername = deriveDefaultUsername(user);
-            var emailLower = (user.email || '').toLowerCase();
-            var levelToSave = 0;
-            if (typeof data.level === 'number') {
-                levelToSave = data.level;
-            }
-
-            var isConfirmedServerSnapshot = !(snapshot.metadata && (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites));
-            var needsInit = isConfirmedServerSnapshot && (
-                !snapshot.exists ||
-                !data.username ||
-                typeof data.level !== 'number' ||
-                data.usernameLower !== (data.username || defaultUsername).toLowerCase() ||
-                (emailLower && data.email !== emailLower) ||
-                data.uid !== user.uid
-            );
-
-            if (needsInit) {
-                var usernameToSave = data.username || defaultUsername;
-                var initUpdate = {
-                    uid: user.uid,
-                    email: emailLower
-                };
-                if (!data.username) {
-                    initUpdate.username = usernameToSave;
-                    initUpdate.usernameLower = usernameToSave.toLowerCase();
-                    initUpdate.displayName = usernameToSave;
-                } else {
-                    if (data.usernameLower !== data.username.toLowerCase()) {
-                        initUpdate.usernameLower = data.username.toLowerCase();
-                    }
-                    if (!data.displayName) {
-                        initUpdate.displayName = data.username;
-                    }
-                }
-                if (typeof data.level !== 'number') {
-                    initUpdate.level = levelToSave;
-                }
-                if (!Array.isArray(data.friends)) {
-                    initUpdate.friends = firebase.firestore.FieldValue.arrayUnion();
-                }
-                if (!Array.isArray(data.incomingRequests)) {
-                    initUpdate.incomingRequests = firebase.firestore.FieldValue.arrayUnion();
-                }
-                if (!Array.isArray(data.outgoingRequests)) {
-                    initUpdate.outgoingRequests = firebase.firestore.FieldValue.arrayUnion();
-                }
-                if (!data.lastSeen) {
-                    initUpdate.lastSeen = firebase.firestore.FieldValue.serverTimestamp();
-                }
-                userRef.set(initUpdate, { merge: true });
-                data = $.extend({}, data, {
-                    uid: user.uid,
-                    email: emailLower,
-                    username: usernameToSave,
-                    usernameLower: usernameToSave.toLowerCase(),
-                    displayName: data.displayName || usernameToSave,
-                    level: levelToSave,
-                    friends: Array.isArray(data.friends) ? data.friends : [],
-                    incomingRequests: Array.isArray(data.incomingRequests) ? data.incomingRequests : [],
-                    outgoingRequests: Array.isArray(data.outgoingRequests) ? data.outgoingRequests : []
-                });
-            }
-
+        function applySnapshotData(data, defaultUsername) {
             that.userDocData = data;
             that.profilesCache[user.uid] = data;
 
-            var currentLevel = (typeof data.level === 'number') ? data.level : levelToSave;
+            var currentLevel = (typeof data.level === 'number') ? data.level : 0;
             that.onLevelChanged(currentLevel);
 
-            var username = that.getCurrentUsername();
-            that.onUsernameChanged(username);
+            var username = (data && data.username) ? data.username : defaultUsername;
+            if (data && data.username && username !== lastNotifiedUsername) {
+                lastNotifiedUsername = username;
+                that.onUsernameChanged(username);
+            }
 
             var incoming = Array.isArray(data.incomingRequests) ? data.incomingRequests : [];
             that.onIncomingRequestsCountChanged(incoming.length);
@@ -169,6 +99,156 @@ var PersonalArea = (function () {
                     that.onFriendsChanged(Array.isArray(that.userDocData.friends) ? that.userDocData.friends : []);
                 }
             });
+        }
+
+        this.unsubscribeUserDoc = userRef.onSnapshot(function (snapshot) {
+            var isFromCacheOrPending = Boolean(snapshot.metadata && (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites));
+            if (isFromCacheOrPending) {
+                // Ignore incomplete cached/optimistic snapshots that lack a full profile
+                if (!snapshot.exists || !snapshot.data() || !snapshot.data().username) {
+                    return;
+                }
+            }
+
+            var data = snapshot.exists ? (snapshot.data() || {}) : {};
+            var defaultUsername = deriveDefaultUsername(user);
+            var emailLower = (user.email || '').toLowerCase();
+            var isConfirmedServerSnapshot = !isFromCacheOrPending;
+
+            // If a confirmed snapshot appears to be missing the document or username,
+            // verify directly against the Firestore server before initializing defaults
+            // so a race condition or partial cache state can never overwrite existing data.
+            if (isConfirmedServerSnapshot && (!snapshot.exists || !data.username)) {
+                if (isVerifyingServerDoc) {
+                    return;
+                }
+                isVerifyingServerDoc = true;
+                userRef.get({ source: 'server' }).then(function (serverDoc) {
+                    isVerifyingServerDoc = false;
+                    if (that.currentUser !== user) {
+                        return;
+                    }
+                    if (!serverDoc.exists) {
+                        hasUpdatedLastSeen = true;
+                        var newDoc = {
+                            uid: user.uid,
+                            email: emailLower,
+                            username: defaultUsername,
+                            usernameLower: defaultUsername.toLowerCase(),
+                            displayName: defaultUsername,
+                            level: 0,
+                            friends: firebase.firestore.FieldValue.arrayUnion(),
+                            incomingRequests: firebase.firestore.FieldValue.arrayUnion(),
+                            outgoingRequests: firebase.firestore.FieldValue.arrayUnion(),
+                            lastSeen: firebase.firestore.FieldValue.serverTimestamp()
+                        };
+                        userRef.set(newDoc, { merge: true }).catch(function (err) {
+                            console.warn('Failed to initialize new user doc:', err);
+                        });
+                        applySnapshotData({
+                            uid: user.uid,
+                            email: emailLower,
+                            username: defaultUsername,
+                            usernameLower: defaultUsername.toLowerCase(),
+                            displayName: defaultUsername,
+                            level: 0,
+                            friends: [],
+                            incomingRequests: [],
+                            outgoingRequests: []
+                        }, defaultUsername);
+                    } else {
+                        var sData = serverDoc.data() || {};
+                        var repairUpdate = {};
+                        var uName = sData.username || sData.displayName || defaultUsername;
+                        if (!sData.username) {
+                            repairUpdate.username = uName;
+                            repairUpdate.usernameLower = uName.toLowerCase();
+                            repairUpdate.displayName = sData.displayName || uName;
+                        }
+                        if (sData.uid !== user.uid) {
+                            repairUpdate.uid = user.uid;
+                        }
+                        if (emailLower && sData.email !== emailLower) {
+                            repairUpdate.email = emailLower;
+                        }
+                        if (typeof sData.level !== 'number') {
+                            repairUpdate.level = 0;
+                        }
+                        if (!Array.isArray(sData.friends)) {
+                            repairUpdate.friends = firebase.firestore.FieldValue.arrayUnion();
+                        }
+                        if (!Array.isArray(sData.incomingRequests)) {
+                            repairUpdate.incomingRequests = firebase.firestore.FieldValue.arrayUnion();
+                        }
+                        if (!Array.isArray(sData.outgoingRequests)) {
+                            repairUpdate.outgoingRequests = firebase.firestore.FieldValue.arrayUnion();
+                        }
+                        if (!hasUpdatedLastSeen) {
+                            hasUpdatedLastSeen = true;
+                            repairUpdate.lastSeen = firebase.firestore.FieldValue.serverTimestamp();
+                        }
+                        if (Object.keys(repairUpdate).length > 0) {
+                            userRef.update(repairUpdate).catch(function (err) {
+                                console.warn('Failed to repair user doc:', err);
+                            });
+                        }
+                        applySnapshotData($.extend({}, sData, {
+                            uid: user.uid,
+                            email: emailLower || sData.email,
+                            username: uName,
+                            usernameLower: uName.toLowerCase(),
+                            displayName: sData.displayName || uName,
+                            level: (typeof sData.level === 'number') ? sData.level : 0,
+                            friends: Array.isArray(sData.friends) ? sData.friends : [],
+                            incomingRequests: Array.isArray(sData.incomingRequests) ? sData.incomingRequests : [],
+                            outgoingRequests: Array.isArray(sData.outgoingRequests) ? sData.outgoingRequests : []
+                        }), defaultUsername);
+                    }
+                }).catch(function (err) {
+                    isVerifyingServerDoc = false;
+                    console.warn('Server verification of user doc failed:', err);
+                });
+                return;
+            }
+
+            if (isConfirmedServerSnapshot) {
+                var metadataUpdate = {};
+                if (!hasUpdatedLastSeen) {
+                    hasUpdatedLastSeen = true;
+                    metadataUpdate.lastSeen = firebase.firestore.FieldValue.serverTimestamp();
+                }
+                if (data.uid !== user.uid) {
+                    metadataUpdate.uid = user.uid;
+                }
+                if (emailLower && data.email !== emailLower) {
+                    metadataUpdate.email = emailLower;
+                }
+                if (data.username && data.usernameLower !== data.username.toLowerCase()) {
+                    metadataUpdate.usernameLower = data.username.toLowerCase();
+                }
+                if (data.username && !data.displayName) {
+                    metadataUpdate.displayName = data.username;
+                }
+                if (typeof data.level !== 'number') {
+                    metadataUpdate.level = 0;
+                }
+                if (!Array.isArray(data.friends)) {
+                    metadataUpdate.friends = firebase.firestore.FieldValue.arrayUnion();
+                }
+                if (!Array.isArray(data.incomingRequests)) {
+                    metadataUpdate.incomingRequests = firebase.firestore.FieldValue.arrayUnion();
+                }
+                if (!Array.isArray(data.outgoingRequests)) {
+                    metadataUpdate.outgoingRequests = firebase.firestore.FieldValue.arrayUnion();
+                }
+                if (Object.keys(metadataUpdate).length > 0) {
+                    userRef.update(metadataUpdate).catch(function (err) {
+                        console.warn('Failed to update user metadata / lastSeen:', err);
+                    });
+                }
+            }
+
+            applySnapshotData(data, defaultUsername);
         });
     };
 

@@ -2,7 +2,7 @@
 'use strict';
 
 // CheeseMate Service Worker for Web Push notifications (site closed or phone locked)
-const SW_VERSION = 'cheesemate-sw-v1';
+const SW_VERSION = 'cheesemate-sw-v2';
 
 self.addEventListener('install', (event) => {
     // Activate immediately without waiting for existing clients to close
