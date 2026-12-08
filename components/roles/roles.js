@@ -1,6 +1,6 @@
 'use strict';
 
-/* global $ */
+/* global $, Promise, module */
 
 /**
  * CheeseFork Modular Role and Permission System
@@ -8,7 +8,7 @@
  * Permission Hierarchy:
  * - "מנהל מערכת" (Level 1): Highest level in the system. Built-in default with full access
  *   (access admin panel, create/edit/delete permission levels, modify users' permission levels,
- *   send system messages, delete users).
+ *   delete users).
  * - "User" (Level 0): Lowest level in the system. Built-in default standard user.
  * - Custom Levels: Dynamically created and managed via the Admin Panel, stored in Firestore 'permissionLevels'.
  *   Each level includes:
@@ -16,7 +16,7 @@
  *     2. Name (displayed on mouse hover over user names)
  *     3. Identification color (color or gradient expression defining user's display color)
  *     4. Inheritance from other permission levels (inheriting all capabilities)
- *     5. Specific action permissions (access_admin, send_system_messages, modify_user_roles, manage_roles, delete_users)
+ *     5. Specific action permissions (access_admin, modify_user_roles, manage_roles, delete_users)
  */
 var RoleManager = (function () {
     var SYSTEM_GOD_LEVEL = 1;
@@ -25,7 +25,6 @@ var RoleManager = (function () {
     // Available specific action permissions across the system
     var AVAILABLE_PERMISSIONS = [
         { id: 'access_admin', label: 'גישה ללוח הניהול (Access Admin Panel)', description: 'הרשאה לפתוח ולצפות בלוח הניהול של CheeseFork' },
-        { id: 'send_system_messages', label: 'שליחת הודעות מערכת (Send System Notifications)', description: 'הרשאה לשדר הודעות מערכת והתראות Push לכל המשתמשים או למשתמשים נבחרים' },
         { id: 'modify_user_roles', label: 'שינוי דרגות משתמשים (Modify Users\' Permission Levels)', description: 'הרשאה לערוך ולשנות רמת הרשאה של משתמשים קיימים' },
         { id: 'manage_roles', label: 'ניהול רמות הרשאה (Manage Permission Levels)', description: 'הרשאה ליצור, לערוך ולמחוק רמות הרשאה במערכת' },
         { id: 'delete_users', label: 'מחיקת משתמשים (Delete Users)', description: 'הרשאה למחוק משתמשים ונתוניהם לצמיתות מלוח הניהול' }
@@ -55,7 +54,6 @@ var RoleManager = (function () {
             inheritsFrom: [],
             permissions: [
                 'access_admin',
-                'send_system_messages',
                 'modify_user_roles',
                 'manage_roles',
                 'delete_users'
@@ -105,7 +103,7 @@ var RoleManager = (function () {
             : [];
 
         var permissions = isSystemGod
-            ? ['access_admin', 'send_system_messages', 'modify_user_roles', 'manage_roles', 'delete_users']
+            ? ['access_admin', 'modify_user_roles', 'manage_roles', 'delete_users']
             : (Array.isArray(role.permissions)
                 ? role.permissions.filter(function (p) {
                     var k = typeof p === 'string' ? p.trim() : (p && p.id ? String(p.id).trim() : '');
@@ -448,15 +446,6 @@ var RoleManager = (function () {
     }
 
     /**
-     * Checks if a user has permission to send system messages.
-     * @param {*} userOrLevel
-     * @returns {boolean}
-     */
-    function canSendSystemMessages(userOrLevel) {
-        return isSystemGod(userOrLevel) || hasPermission(userOrLevel, 'send_system_messages');
-    }
-
-    /**
      * Checks if a user has permission to delete users.
      * @param {*} userOrLevel
      * @returns {boolean}
@@ -647,7 +636,7 @@ var RoleManager = (function () {
                                     : [],
                                 permissions: Array.isArray(data.permissions)
                                     ? data.permissions.filter(function (p) { return typeof p === 'string' && p.trim() && p !== 'undefined'; })
-                                    : (isGod ? ['access_admin', 'send_system_messages', 'modify_user_roles', 'manage_roles', 'delete_users'] : []),
+                                    : (isGod ? ['access_admin', 'modify_user_roles', 'manage_roles', 'delete_users'] : []),
                                 isStandard: isStd,
                                 isSystemGod: isGod,
                                 badgeClass: data.badgeClass || (isGod ? 'badge-role-system-god' : (isStd ? 'badge-role-user' : 'badge-role-custom')),
@@ -727,7 +716,6 @@ var RoleManager = (function () {
         isAdmin: isAdmin,
         canManageRoles: canManageRoles,
         canModifyUserRoles: canModifyUserRoles,
-        canSendSystemMessages: canSendSystemMessages,
         canDeleteUsers: canDeleteUsers,
         getRoleName: getRoleName,
         getRoleSystemName: getRoleSystemName,

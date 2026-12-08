@@ -18,7 +18,6 @@ rules_version = '2';
 //   - friends: list of strings (optional, max 500 items) - UIDs of accepted friends
 //   - incomingRequests: list of strings (optional, max 500 items) - UIDs of users who sent a friend request
 //   - outgoingRequests: list of strings (optional, max 500 items) - UIDs of users to whom a friend request was sent
-//   - pushSubscriptions: list of maps (optional, max 20 items) - Web Push subscriptions for the user's devices
 //   - lastSeen: timestamp, number or null (optional, positive epoch or timestamp) - last active timestamp
 //
 // Subcollection: users/{userId}/semesters (and collectionGroup 'semesters')
@@ -29,19 +28,6 @@ rules_version = '2';
 //   - <semester>_<courseId>: map (optional) - selected lesson groups for a course
 //   - <semester>_custom_events: map (optional) - user-defined custom schedule events
 //   - <semester>_metadata_<courseId>: map (optional) - cached course metadata for diff detection
-//
-// Subcollection: users/{userId}/notifications
-// Document ID: {notificationId}
-// Fields:
-//   - type: string (required, 1..50 chars) - notification type (e.g., 'friend_request_accepted')
-//   - fromUid: string (required, 1..128 chars) - UID of user who triggered notification (must equal auth UID if sent to another user)
-//   - fromUsername: string (required, 1..200 chars) - sender username or display name
-//   - fromLevel: number or null (optional, 0..100000) - sender authorization level
-//   - fromRole: string or null (optional, max 200 chars) - sender role label
-//   - message: string (required, 1..500 chars) - notification text message
-//   - timestamp: number (required, positive) - client timestamp of the notification
-//   - read: bool (required, initially false on create) - whether notification was read
-//   - requestId: string or null (optional, max 128 chars) - ID of the spotRequest associated with this notification
 //
 // Collection: courseFeedback
 // Document ID: {courseId} (course number, e.g. "02340118")
@@ -79,24 +65,6 @@ rules_version = '2';
 //   - isStandard: bool (optional) - whether this is a default/standard tier
 //   - createdAt: number or timestamp (optional) - creation timestamp
 //   - updatedAt: number or timestamp (optional) - last update timestamp
-//
-// Collection: spotRequests
-// Document ID: {requestId}
-// Fields:
-//   - requestId: string (required, 1..128 chars) - unique identifier matching the document ID
-//   - requesterUid: string (required, 1..128 chars) - UID of the user requesting a spot
-//   - requesterUsername: string (required, 1..200 chars) - username or display name of the requester
-//   - courseNumber: string or null (optional, max 50 chars) - course number for the spot request
-//   - courseTitle: string or null (optional, max 200 chars) - course title for the spot request
-//   - eventDetails: string or null (optional, max 500 chars) - description or details of the event/lesson
-//   - lessonType: string or null (optional, max 50 chars) - lesson type (e.g. lecture, tutorial, lab)
-//   - lessonNum: string or null (optional, max 50 chars) - group or lesson number
-//   - recipients: list of strings (required, max 500 items) - friend UIDs who received this request
-//   - status: string (required, 'pending' or 'taken') - status of the request
-//   - savedByUid: string or null (optional, max 128 chars) - UID of user who saved the spot
-//   - savedByUsername: string or null (optional, max 200 chars) - username of user who saved the spot
-//   - createdAt: number (required, positive) - creation timestamp in epoch milliseconds
-//   - updatedAt: number (required, positive) - last update timestamp in epoch milliseconds
 //
 // ===============================================================
 
@@ -215,7 +183,7 @@ service cloud.firestore {
 
     // Validate user profile and friends document
     function isValidUserDoc(data) {
-      return hasOnlyAllowedFields(['uid', 'displayName', 'username', 'usernameLower', 'email', 'level', 'friends', 'incomingRequests', 'outgoingRequests', 'pushSubscriptions', 'lastSeen']) &&
+      return hasOnlyAllowedFields(['uid', 'displayName', 'username', 'usernameLower', 'email', 'level', 'friends', 'incomingRequests', 'outgoingRequests', 'lastSeen']) &&
         (!('uid' in data) ||
          data.uid == null ||
          (data.uid is string && data.uid.size() <= 128)) &&
@@ -239,8 +207,6 @@ service cloud.firestore {
          (data.incomingRequests is list && data.incomingRequests.size() <= 500)) &&
         (!('outgoingRequests' in data) ||
          (data.outgoingRequests is list && data.outgoingRequests.size() <= 500)) &&
-        (!('pushSubscriptions' in data) ||
-         (data.pushSubscriptions is list && data.pushSubscriptions.size() <= 20)) &&
         (!('lastSeen' in data) ||
          data.lastSeen == null ||
          data.lastSeen is timestamp ||
@@ -253,21 +219,6 @@ service cloud.firestore {
         (!('displayName' in data) ||
          data.displayName == null ||
          (data.displayName is string && data.displayName.size() <= 200));
-    }
-
-    // Validate user notification document
-    function isValidNotification(data) {
-      return hasOnlyAllowedFields(['type', 'fromUid', 'fromUsername', 'fromLevel', 'fromRole', 'message', 'timestamp', 'read', 'requestId']) &&
-        hasRequiredFields(['type', 'fromUid', 'fromUsername', 'message', 'timestamp', 'read']) &&
-        data.type is string && data.type.size() >= 1 && data.type.size() <= 50 &&
-        data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128 &&
-        data.fromUsername is string && data.fromUsername.size() >= 1 && data.fromUsername.size() <= 200 &&
-        (!('fromLevel' in data) || data.fromLevel == null || (data.fromLevel is number && data.fromLevel >= 0 && data.fromLevel <= 100000 && int(data.fromLevel) == data.fromLevel)) &&
-        (!('fromRole' in data) || data.fromRole == null || (data.fromRole is string && data.fromRole.size() <= 200)) &&
-        data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
-        data.timestamp is number && data.timestamp > 0 &&
-        data.read is bool &&
-        (!('requestId' in data) || data.requestId == null || (data.requestId is string && data.requestId.size() <= 128));
     }
 
     // Validate a single course feedback post entry
@@ -327,26 +278,6 @@ service cloud.firestore {
         (!('updatedAt' in data) || data.updatedAt is number || data.updatedAt is timestamp);
     }
 
-    // Validate spot request document
-    function isValidSpotRequest(data) {
-      return hasOnlyAllowedFields(['requestId', 'requesterUid', 'requesterUsername', 'courseNumber', 'courseTitle', 'eventDetails', 'lessonType', 'lessonNum', 'recipients', 'status', 'savedByUid', 'savedByUsername', 'createdAt', 'updatedAt']) &&
-        hasRequiredFields(['requestId', 'requesterUid', 'requesterUsername', 'recipients', 'status', 'createdAt', 'updatedAt']) &&
-        data.requestId is string && data.requestId.size() >= 1 && data.requestId.size() <= 128 &&
-        data.requesterUid is string && data.requesterUid.size() >= 1 && data.requesterUid.size() <= 128 &&
-        data.requesterUsername is string && data.requesterUsername.size() >= 1 && data.requesterUsername.size() <= 200 &&
-        (!('courseNumber' in data) || data.courseNumber == null || (data.courseNumber is string && data.courseNumber.size() <= 50)) &&
-        (!('courseTitle' in data) || data.courseTitle == null || (data.courseTitle is string && data.courseTitle.size() <= 200)) &&
-        (!('eventDetails' in data) || data.eventDetails == null || (data.eventDetails is string && data.eventDetails.size() <= 500)) &&
-        (!('lessonType' in data) || data.lessonType == null || (data.lessonType is string && data.lessonType.size() <= 50)) &&
-        (!('lessonNum' in data) || data.lessonNum == null || (data.lessonNum is string && data.lessonNum.size() <= 50)) &&
-        data.recipients is list && data.recipients.size() <= 500 &&
-        data.status is string && (data.status == 'pending' || data.status == 'taken') &&
-        (!('savedByUid' in data) || data.savedByUid == null || (data.savedByUid is string && data.savedByUid.size() <= 128)) &&
-        (!('savedByUsername' in data) || data.savedByUsername == null || (data.savedByUsername is string && data.savedByUsername.size() <= 200)) &&
-        data.createdAt is number && data.createdAt > 0 &&
-        data.updatedAt is number && data.updatedAt > 0;
-    }
-
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -399,26 +330,6 @@ service cloud.firestore {
         allow update: if isOwner(userId) && isValidScheduleDoc(request.resource.data);
         allow delete: if isOwner(userId) || isAdmin();
       }
-
-      match /notifications/{notificationId} {
-        // Notification documents are private to the recipient and readable by administrators
-        allow get, list: if isOwner(userId) || isAdmin();
-
-        // Created by the user themselves, by another authenticated user sending a notification, or by an administrator
-        allow create: if isAuthenticated() &&
-          (isOwner(userId) || request.auth.uid == request.resource.data.fromUid || isAdmin()) &&
-          isValidNotification(request.resource.data) &&
-          request.resource.data.read == false;
-
-        // Recipient can only update the read status
-        allow update: if isOwner(userId) &&
-          isValidNotification(request.resource.data) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']) &&
-          request.resource.data.read is bool;
-
-        // Recipient or administrator can delete notifications
-        allow delete: if isOwner(userId) || isAdmin();
-      }
     }
 
     // Permission levels collection, publicly readable, writable only by administrators
@@ -457,25 +368,6 @@ service cloud.firestore {
         request.resource.data.posts.hasAll(resource.data.posts);
 
       allow delete: if false;
-    }
-
-    // Spot requests collection for "Save a spot for me!" feature
-    match /spotRequests/{requestId} {
-      allow get, list: if isAuthenticated();
-
-      allow create: if isAuthenticated() &&
-        request.auth.uid == request.resource.data.requesterUid &&
-        isValidSpotRequest(request.resource.data) &&
-        request.resource.data.status == 'pending';
-
-      allow update: if isAuthenticated() &&
-        (request.auth.uid in resource.data.recipients ||
-         request.auth.uid == resource.data.requesterUid ||
-         isAdmin()) &&
-        isValidSpotRequest(request.resource.data);
-
-      allow delete: if isAuthenticated() &&
-        (request.auth.uid == resource.data.requesterUid || isAdmin());
     }
 
     // Default deny for all other collections and documents

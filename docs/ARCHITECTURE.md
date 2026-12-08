@@ -9,7 +9,6 @@ In addition to client-side schedule visualization and constraint satisfaction (c
 - **Friend Schedules & Co-registration Tracking:** Users can add friends, view friend schedules side-by-side, and identify shared lectures/tutorials via visual badges.
 - **Course & Event Social Density:** Displays real-time counts of other students and mutual friends attending specific courses and lessons.
 - **Modular Role & Permission System:** Fine-grained authorization levels (Standard Student, Administrator, Atmosphere/Special Roles) with distinctive UI styling and hover tooltips.
-- **Cross-Platform Push Notifications:** Progressive Web App (PWA) push notifications powered by Cloudflare Workers and Web Push standards, alerting users to incoming friend requests and administrative announcements even when the site is closed.
 - **Academic Transition Support:** Dual support for both the legacy Technion Undergraduate catalog format (6-digit course IDs, pre-202401) and the modern Technion SAP/Portalex catalog format (8-digit course IDs, 202401 onward).
 
 ---
@@ -32,7 +31,6 @@ graph TD
     CoreCtrl --> UI_Hist["HistogramBrowser<br/>(components/histogram-browser/)"]
     CoreCtrl --> UI_Fb["CourseFeedback<br/>(components/course-feedback/)"]
     CoreCtrl --> UI_PA["PersonalArea<br/>(components/personal-area/)"]
-    CoreCtrl --> UI_Notif["NotificationsManager<br/>(components/notifications/)"]
 
     %% Component Cross-Communication
     UI_Btns -.-> UI_Hist
@@ -46,8 +44,6 @@ graph TD
     CoreCtrl --> FB_FS["Cloud Firestore<br/>(semesters, users, permissions)"]
     UI_PA --> FB_FS
     UI_Fb --> FB_Store["Cloud Firestore / Storage<br/>(courseFeedback)"]
-    UI_Notif --> FB_FS
-    UI_Notif --> CF_Worker["Cloudflare Push Worker<br/>(Web Push & KV Subscriptions)"]
 ```
 
 ---
@@ -136,13 +132,7 @@ graph TD
   - Queries `RoleManager` to decorate friend entries with role descriptions and gradient styling.
   - Exposes `window.cheeseForkViewFriendSchedule` allowing one-click friend schedule inspection.
 
-### 5.8 `NotificationsManager` (`components/notifications/`)
-- **Lifecycle & Binding:** Renders the top-navbar notification bell dropdown and unread counter badge. Manages browser Web Push registration via `/sw.js`.
-- **Communication:**
-  - Subscribes to `users/{uid}/notifications` collection in real-time.
-  - Syncs browser PushSubscription tokens with the Cloudflare Worker `/subscribe` endpoint.
-
-### 5.9 `RoleManager` (`components/roles/roles.js`)
+### 5.8 `RoleManager` (`components/roles/roles.js`)
 - **Lifecycle & Binding:** Central registry of permission levels (0: Standard Student, 1: Administrator, 2: Atmosphere / Special Roles).
 - **Communication:**
   - Dynamically loads role definitions from Firestore collection `permissionLevels`.

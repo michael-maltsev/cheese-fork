@@ -8,10 +8,8 @@ CheeseFork utilizes Google Cloud Firestore as its primary real-time database. Th
 Firestore Root
 ├── users/ (Collection)
 │   └── {userId}/ (Document: User Profile & Friends)
-│       ├── semesters/ (Sub-collection)
-│       │   └── {semesterId}/ (Document: Schedule Selections per Semester)
-│       └── notifications/ (Sub-collection)
-│           └── {notificationId}/ (Document: Individual Notification)
+│       └── semesters/ (Sub-collection)
+│           └── {semesterId}/ (Document: Schedule Selections per Semester)
 ├── permissionLevels/ (Collection: Dynamic Role & Privilege Registry)
 │   └── {levelId}/ (Document: Role Definition, e.g. "0", "1", "2")
 ├── courseFeedback/ (Collection: Course Reviews)
@@ -37,7 +35,6 @@ Firestore Root
 | `friends` | `string[]` | UIDs of confirmed mutual friends (max 500). |
 | `incomingRequests` | `string[]` | UIDs of pending incoming friend requests. |
 | `outgoingRequests` | `string[]` | UIDs of sent friend requests awaiting confirmation. |
-| `pushSubscriptions` | `map[]` | (Optional) Active Web Push subscriptions cached on the profile. |
 | `lastSeen` | `timestamp` | Server timestamp updated upon user session initialization. |
 
 #### Sub-collection: `users/{userId}/semesters/{semesterId}`
@@ -52,19 +49,6 @@ Firestore Root
 | `{semester}_{courseId}` | `map` | Key-value map of selected lesson groups (e.g. `{"lecture": "10", "tutorial": "11"}`). |
 | `{semester}_custom_events` | `map` | User-defined custom schedule blocks (title, start, end, days). |
 | `{semester}_metadata_{courseId}` | `map` | Cached syllabus and lesson time snapshot for change-detection diffing. |
-
-#### Sub-collection: `users/{userId}/notifications/{notificationId}`
-*Document ID:* Auto-generated Firestore ID.
-*Security:* Read/list restricted to the recipient (`isOwner(userId)`) and Admins. Create allowed for authenticated users sending to the recipient.
-
-| Field | Type | Description |
-| :--- | :--- | :--- |
-| `type` | `string` | Notification type: `'friend_request_received'`, `'friend_request_accepted'`, `'system_broadcast'`, `'system_direct'`, `'update'`, `'alert'`. |
-| `fromUid` | `string` | Sender Firebase Auth UID. |
-| `fromUsername` | `string` | Sender display name. |
-| `message` | `string` | Notification body text. |
-| `timestamp` | `number` | Epoch timestamp in milliseconds. |
-| `read` | `boolean` | Unread state indicator (defaults to `false`). |
 
 #### Collection: `permissionLevels/{levelId}`
 *Document ID:* Stringified numeric level (e.g. `"0"`, `"1"`, `"2"`).
@@ -96,30 +80,9 @@ When running offline, signed out, or in private browsing sessions:
 
 ---
 
-## 3. Cloudflare Worker & Push Notifications
+## 3. End-to-End Sequence Diagrams
 
-```mermaid
-graph LR
-    Browser["Client Browser<br/>(Service Worker sw.js)"]
-    CFW["Cloudflare Worker<br/>(cheesemate-push.workers.dev)"]
-    KV[("Cloudflare KV<br/>(SUBSCRIPTIONS)")]
-    FCM["Web Push Gateway<br/>(Google FCM / Apple / Mozilla)"]
-
-    Browser -- "POST /subscribe (VAPID Key)" --> CFW
-    CFW -- "Store Endpoint & Keys" --> KV
-    CFW -- "Send Push via WebCrypto" --> FCM
-    FCM -- "Deliver Push Notification" --> Browser
-```
-
-1. **VAPID Public Key Registration:** Browser requests registration via `/sw.js` with the configured VAPID public key.
-2. **Subscription Storage:** Worker persists up to 10 active endpoints per user in Cloudflare KV under the key `user:{uid}`.
-3. **Push Dispatch:** When an event occurs (friend request accepted, admin announcement), the client or backend triggers `POST /send` on the worker with `targetUid`, which retrieves the subscription from KV, encrypts the payload using `@block65/webcrypto-web-push`, and delivers it to the device push gateway.
-
----
-
-## 4. End-to-End Sequence Diagrams
-
-### 4.1 Course Filtering & Schedule Rendering
+### 3.1 Course Filtering & Schedule Rendering
 
 ```mermaid
 sequenceDiagram
@@ -147,7 +110,7 @@ sequenceDiagram
 
 ---
 
-### 4.2 Friend Schedule Viewing & Synchronization
+### 3.2 Friend Schedule Viewing & Synchronization
 
 ```mermaid
 sequenceDiagram
@@ -175,34 +138,4 @@ sequenceDiagram
     Main->>CBL: setReadonly(false)
     Main->>CC: setReadonly(false)
     Main->>Main: recomputeCourseStudentCounts()
-```
-
----
-
-### 4.3 Web Push Notification Subscription & Dispatch
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Alice as Alice (Sender)
-    participant NM_A as Alice's NotificationsManager
-    participant FS as Firestore (notifications)
-    participant CFW as Cloudflare Worker
-    participant SW as Bob's Service Worker (sw.js)
-    actor Bob as Bob (Recipient)
-
-    Note over Bob: Bob logs in and enables notifications
-    Bob->>SW: Requests PushManager.subscribe()
-    SW-->>Bob: Returns PushSubscription (keys, endpoint)
-    Bob->>CFW: POST /subscribe { uid: Bob_UID, subscription }
-    CFW->>CFW: Saves subscription to KV (user:Bob_UID)
-
-    Alice->>NM_A: Accepts Bob's Friend Request
-    NM_A->>FS: Creates users/{Bob_UID}/notifications doc
-    NM_A->>CFW: POST /send { targetUid: Bob_UID, title, message }
-    CFW->>CFW: Reads KV user:Bob_UID
-    CFW->>SW: Dispatches encrypted Web Push payload
-    SW->>Bob: Shows desktop/mobile OS notification banner
-    Bob->>SW: Clicks notification
-    SW->>Bob: Focuses or opens CheeseFork tab
 ```

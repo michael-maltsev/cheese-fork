@@ -9,6 +9,7 @@ export default [
             "dark-mode-toggle-stylesheets-loader.min.js",
             "eslint.config.mjs",
             "share-histograms.js",
+            "scripts/",
         ]
     },
     {

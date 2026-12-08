@@ -26,7 +26,7 @@ This document establishes the official tracking register for known architectural
 ```mermaid
 graph LR
     P1["Phase 1<br/>Domain Engine<br/>(course-manager.js)"] --> P2["Phase 2<br/>Roles & Admin<br/>(roles.js, admin.js)"]
-    P2 --> P3["Phase 3<br/>User & Notifs<br/>(personal-area.js, notifications.js)"]
+    P2 --> P3["Phase 3<br/>Personal Area<br/>(personal-area.js)"]
     P3 --> P4["Phase 4<br/>Calendar & List<br/>(course-calendar.js, course-button-list.js)"]
     P4 --> P5["Phase 5<br/>Core Controller<br/>(cheesefork.js)"]
 ```
@@ -63,12 +63,11 @@ graph LR
 
 ---
 
-### Phase 3: Personal Area & Notifications (`personal-area.js`, `notifications.js`)
-*Scope:* `components/personal-area/personal-area.js`, `components/notifications/notifications.js`
+### Phase 3: Personal Area (`personal-area.js`)
+*Scope:* `components/personal-area/personal-area.js`
 *Target Improvements:*
 1. **Resolve PERF-02:** Update `loadReferencedProfiles` to check `this.profilesCache[uid]` before issuing remote `.get()` queries.
 2. **Resolve PERF-03:** Add input debouncing (250ms) to user search input in `PersonalArea`. Structure queries cleanly.
-3. **Modernize Push Subscription Sync:** Streamline Promise chains and error boundaries in `NotificationsManager.prototype.syncPushSubscription`.
 
 *Acceptance Criteria:*
 - Opening the Personal Area or receiving a friend snapshot produces zero redundant network requests for already-cached profiles.

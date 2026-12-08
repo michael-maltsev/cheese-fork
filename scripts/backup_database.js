@@ -3,8 +3,7 @@
  *
  * Backs up:
  *  1. All Firestore root collections ('users', 'permissionLevels', 'courseFeedback', 'courseFeedbackReports', etc.)
- *  2. All nested subcollections (e.g., users/{userId}/semesters, users/{userId}/notifications)
- *  3. Cloudflare KV Web Push Subscriptions
+ *  2. All nested subcollections (e.g., users/{userId}/semesters)
  *
  * Saves backups to:
  *  - backups/backup_YYYY-MM-DD_HH-mm-ss/
@@ -33,9 +32,6 @@ function loadEnvFile() {
 loadEnvFile();
 
 const PROJECT_ID = 'cheesefork-de9af';
-const CLOUDFLARE_ACCOUNT_ID = 'ee7a91c25accf74d7563fb9eb4a54f3e';
-const CLOUDFLARE_KV_NAMESPACE_ID = '4b0c98a463bd4b90ac435d4b7b59f18d';
-const CLOUDFLARE_API_TOKEN = process.env.CLOUDFLARE_API_TOKEN || '';
 
 const FIREBASE_CONFIG_PATH = path.join(
   process.env.USERPROFILE || process.env.HOME || '',
@@ -285,45 +281,6 @@ class FirestoreBackupClient {
   }
 }
 
-/**
- * Cloudflare KV backup helper
- */
-async function fetchCloudflareKV() {
-  if (!CLOUDFLARE_API_TOKEN) {
-    console.log('ℹ️ Skipping Cloudflare KV (No API token found)');
-    return null;
-  }
-
-  try {
-    const listUrl = `/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/storage/kv/namespaces/${CLOUDFLARE_KV_NAMESPACE_ID}/keys`;
-    const listRes = await requestHttps('api.cloudflare.com', listUrl, {
-      headers: { Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}` }
-    });
-
-    if (listRes.statusCode !== 200 || !listRes.data || !listRes.data.success) {
-      console.warn('⚠️ Cloudflare KV keys list failed:', listRes.data);
-      return null;
-    }
-
-    const keys = (listRes.data.result || []).map(r => r.name);
-    console.log(`📦 Found ${keys.length} Cloudflare KV push subscription key(s)...`);
-
-    const result = {};
-    for (const key of keys) {
-      const valUrl = `/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/storage/kv/namespaces/${CLOUDFLARE_KV_NAMESPACE_ID}/values/${encodeURIComponent(key)}`;
-      const valRes = await requestHttps('api.cloudflare.com', valUrl, {
-        headers: { Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}` }
-      });
-      result[key] = valRes.data;
-    }
-
-    return result;
-  } catch (err) {
-    console.warn('⚠️ Cloudflare KV fetch error:', err.message);
-    return null;
-  }
-}
-
 function copyFolderSync(from, to) {
   if (!fs.existsSync(to)) {
     fs.mkdirSync(to, { recursive: true });
@@ -468,18 +425,6 @@ async function main() {
     }
   }
 
-  // Backup Cloudflare KV subscriptions
-  console.log(`\n☁️ Backing up Cloudflare KV Web Push Subscriptions...`);
-  const kvData = await fetchCloudflareKV();
-  if (kvData) {
-    fs.writeFileSync(
-      path.join(targetDir, 'cloudflare_kv_subscriptions.json'),
-      JSON.stringify(kvData, null, 2),
-      'utf8'
-    );
-    console.log(`✅ Cloudflare KV subscriptions saved (${Object.keys(kvData).length} users).`);
-  }
-
   // Save complete aggregated files
   console.log(`\n💾 Writing full aggregated database dumps...`);
   fs.writeFileSync(
@@ -504,8 +449,7 @@ async function main() {
     durationSeconds: Number(durationSec),
     totalDocuments: totalDocumentsCount,
     totalSizeFormatted: formatBytes(totalSizeBytes),
-    rootCollections: allRoots,
-    hasCloudflareKV: Boolean(kvData)
+    rootCollections: allRoots
   };
 
   fs.writeFileSync(

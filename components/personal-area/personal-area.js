@@ -1,6 +1,6 @@
 'use strict';
 
-/* global BootstrapDialog, firebase, gtag */
+/* global BootstrapDialog, firebase, RoleManager */
 
 // eslint-disable-next-line no-unused-vars
 var PersonalArea = (function () {
@@ -421,33 +421,6 @@ var PersonalArea = (function () {
             that.confirmAccountDeletion();
         });
 
-        var hasPushSupport = ('Notification' in window) && ('serviceWorker' in navigator);
-        var isPushGranted = hasPushSupport && (Notification.permission === 'granted');
-        var pushStatusEl = null;
-
-        if (isPushGranted) {
-            pushStatusEl = $('<span class="badge badge-success d-inline-flex align-items-center py-1 px-2" style="font-size: 11px;" title="מכשיר זה רשום ומקבל התראות">' +
-                '<i class="fas fa-bell ml-1"></i> התראות פעילות' +
-                '</span>');
-        } else if (hasPushSupport) {
-            pushStatusEl = $('<button type="button" class="btn btn-sm btn-outline-warning" title="לחץ להפעלת התראות במכשיר זה">' +
-                '<i class="fas fa-bell-slash ml-1"></i> הפעל התראות' +
-                '</button>').click(function () {
-                Notification.requestPermission().then(function (perm) {
-                    if (perm === 'granted' && typeof notificationsManager !== 'undefined' && notificationsManager.syncPushSubscription) {
-                        notificationsManager.syncPushSubscription().then(function () {
-                            that.refreshDialogContent();
-                        });
-                    } else {
-                        that.refreshDialogContent();
-                    }
-                });
-            });
-        }
-
-        if (pushStatusEl) {
-            actions.append(pushStatusEl);
-        }
         actions.append(changeNameBtn, logoutBtn, deleteAccountBtn);
         header.append(userInfo, actions);
 
@@ -906,7 +879,6 @@ var PersonalArea = (function () {
         }
 
         var myUid = this.currentUser.uid;
-        var myUsername = this.getCurrentUsername() || 'חבר';
         var batch = this.firestoreDb.batch();
         var myRef = this.firestoreDb.collection('users').doc(myUid);
         var targetRef = this.firestoreDb.collection('users').doc(targetUid);
@@ -919,32 +891,8 @@ var PersonalArea = (function () {
             incomingRequests: firebase.firestore.FieldValue.arrayUnion(myUid)
         }, { merge: true });
 
-        // Add notification for the recipient that they received a friend request
-        var notifRef = this.firestoreDb.collection('users').doc(targetUid).collection('notifications').doc();
-        var requestMsg = myUsername + ' שלח לך בקשת חברות!';
-        batch.set(notifRef, {
-            type: 'friend_request_received',
-            fromUid: myUid,
-            fromUsername: myUsername,
-            message: requestMsg,
-            timestamp: Date.now(),
-            read: false
-        });
-
         batch.commit().then(function () {
             that.refreshDialogContent();
-            if (typeof NotificationsManager !== 'undefined' && NotificationsManager.sendPush) {
-                return NotificationsManager.sendPush(targetUid, {
-                    title: 'CheeseMate',
-                    body: requestMsg,
-                    icon: '/icons/android-chrome-192x192.png',
-                    badge: '/icons/favicon-32x32.png',
-                    url: '/?tab=friends',
-                    tag: notifRef.id
-                }).then(function (res) {
-                    console.log('Friend request push dispatch response:', res);
-                });
-            }
         }).catch(function (err) {
             alert('שגיאה בשליחת בקשת החברות: ' + err.message);
         });
@@ -957,7 +905,6 @@ var PersonalArea = (function () {
         }
 
         var myUid = this.currentUser.uid;
-        var myUsername = this.getCurrentUsername() || 'חבר';
         var batch = this.firestoreDb.batch();
         var myRef = this.firestoreDb.collection('users').doc(myUid);
         var requesterRef = this.firestoreDb.collection('users').doc(requesterUid);
@@ -974,32 +921,8 @@ var PersonalArea = (function () {
             friends: firebase.firestore.FieldValue.arrayUnion(myUid)
         }, { merge: true });
 
-        // Add notification for the requester that their friend request was accepted
-        var notifRef = this.firestoreDb.collection('users').doc(requesterUid).collection('notifications').doc();
-        var acceptMsg = myUsername + ' אישר את בקשת החברות שלך!';
-        batch.set(notifRef, {
-            type: 'friend_request_accepted',
-            fromUid: myUid,
-            fromUsername: myUsername,
-            message: acceptMsg,
-            timestamp: Date.now(),
-            read: false
-        });
-
         batch.commit().then(function () {
             that.refreshDialogContent();
-            if (typeof NotificationsManager !== 'undefined' && NotificationsManager.sendPush) {
-                return NotificationsManager.sendPush(requesterUid, {
-                    title: 'CheeseMate',
-                    body: acceptMsg,
-                    icon: '/icons/android-chrome-192x192.png',
-                    badge: '/icons/favicon-32x32.png',
-                    url: '/?tab=friends',
-                    tag: notifRef.id
-                }).then(function (res) {
-                    console.log('Friend request accept push dispatch response:', res);
-                });
-            }
         }).catch(function (err) {
             alert('שגיאה באישור בקשת החברות: ' + err.message);
         });
@@ -1106,7 +1029,6 @@ var PersonalArea = (function () {
     };
 
     PersonalArea.prototype.deleteAccount = function (onSuccess, onError) {
-        var that = this;
         var user = this.currentUser;
         if (!user || !this.firestoreDb) {
             if (onError) onError();

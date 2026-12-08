@@ -1,8 +1,9 @@
+'use strict';
+
 /* CheeseFork Admin Dashboard Logic */
+/* global firebase, RoleManager, Promise */
 
 (function () {
-    'use strict';
-
     var firebaseConfig = {
         apiKey: 'AIzaSyAfKPyTM83mkLgdQTdx9YS9UXywiswwIYI',
         authDomain: 'cheesefork-de9af.firebaseapp.com',
@@ -32,7 +33,6 @@
         canAccessAdmin: false,
         canManageRoles: false,
         canModifyUserRoles: false,
-        canSendNotifications: false,
         canDeleteUsers: false
     };
 
@@ -55,7 +55,7 @@
             isStandard: false,
             isSystemGod: true,
             inheritsFrom: [],
-            permissions: ['access_admin', 'send_system_messages', 'modify_user_roles', 'manage_roles', 'delete_users']
+            permissions: ['access_admin', 'modify_user_roles', 'manage_roles', 'delete_users']
         }
     };
 
@@ -120,37 +120,6 @@
     var deleteRoleModalCount = $('#delete-role-modal-count');
     var confirmDeleteRoleBtn = $('#confirm-delete-role-btn');
 
-    // Notification Modal Elements
-    var notifyModal = $('#sendNotificationModal');
-    var notifyForm = $('#admin-send-notification-form');
-    var openNotifyModalBtn = $('#admin-open-notify-modal-btn');
-    var notifyRadioBroadcast = $('#notify-target-broadcast');
-    var notifyRadioSpecific = $('#notify-target-specific');
-    var notifyBroadcastInfo = $('#notify-broadcast-info');
-    var notifyBroadcastCount = $('#notify-broadcast-count');
-    var notifySpecificContainer = $('#notify-specific-users-container');
-    var notifyUsersChecklist = $('#notify-users-checklist');
-    var notifyUserSearch = $('#notify-user-search');
-    var notifySelectAllBtn = $('#notify-select-all-btn');
-    var notifyDeselectAllBtn = $('#notify-deselect-all-btn');
-    var notifySelectedCountBadge = $('#notify-selected-users-badge');
-    var notifySenderName = $('#notify-sender-name');
-    var notifyTypeSelect = $('#notify-type-select');
-    var notifyMessageText = $('#notify-message-text');
-    var notifyCharCounter = $('#notify-char-counter');
-    var notifySendPush = $('#notify-send-push');
-    var notifyPreviewIcon = $('#notify-preview-icon');
-    var notifyPreviewBadge = $('#notify-preview-badge');
-    var notifyPreviewSender = $('#notify-preview-sender');
-    var notifyPreviewMsg = $('#notify-preview-msg');
-    var notifyProgressBox = $('#notify-progress-box');
-    var notifyProgressBar = $('#notify-progress-bar');
-    var notifyProgressLabel = $('#notify-progress-label');
-    var notifyProgressPercent = $('#notify-progress-percent');
-    var notifyResultAlert = $('#notify-result-alert');
-    var notifySubmitBtn = $('#notify-submit-btn');
-    var notifyCancelBtn = $('#notify-cancel-btn');
-
     function switchView(view) {
         loadingState.addClass('d-none');
         loginState.addClass('d-none');
@@ -182,16 +151,9 @@
         currentUserPermissions.canAccessAdmin = isGod || (typeof RoleManager !== 'undefined' && RoleManager.canAccessAdmin(currentUserLevel));
         currentUserPermissions.canManageRoles = isGod || (typeof RoleManager !== 'undefined' && RoleManager.canManageRoles(currentUserLevel));
         currentUserPermissions.canModifyUserRoles = isGod || (typeof RoleManager !== 'undefined' && RoleManager.canModifyUserRoles(currentUserLevel));
-        currentUserPermissions.canSendNotifications = isGod || (typeof RoleManager !== 'undefined' && RoleManager.canSendSystemMessages(currentUserLevel));
         currentUserPermissions.canDeleteUsers = isGod || (typeof RoleManager !== 'undefined' && RoleManager.canDeleteUsers(currentUserLevel));
 
         // Enforce permissions on top-level buttons
-        if (!currentUserPermissions.canSendNotifications) {
-            openNotifyModalBtn.prop('disabled', true).attr('title', 'אין לך הרשאה לשליחת הודעות מערכת');
-        } else {
-            openNotifyModalBtn.prop('disabled', false).attr('title', 'שליחת הודעת מערכת למשתמשים');
-        }
-
         if (!currentUserPermissions.canManageRoles) {
             addRoleBtn.prop('disabled', true).attr('title', 'רק מנהל מערכת או מורשים יכולים להוסיף רמות הרשאה');
         } else {
@@ -277,7 +239,7 @@
                                     name: 'מנהל מערכת',
                                     color: data.color || 'linear-gradient(135deg, #d4af37 0%, #f6d365 25%, #fda085 60%, #cf8b17 100%)',
                                     inheritsFrom: [],
-                                    permissions: ['access_admin', 'send_system_messages', 'modify_user_roles', 'manage_roles', 'delete_users'],
+                                    permissions: ['access_admin', 'modify_user_roles', 'manage_roles', 'delete_users'],
                                     isStandard: false,
                                     isSystemGod: true,
                                     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -297,7 +259,7 @@
                         name: 'מנהל מערכת',
                         color: 'linear-gradient(135deg, #d4af37 0%, #f6d365 25%, #fda085 60%, #cf8b17 100%)',
                         inheritsFrom: [],
-                        permissions: ['access_admin', 'send_system_messages', 'modify_user_roles', 'manage_roles', 'delete_users'],
+                        permissions: ['access_admin', 'modify_user_roles', 'manage_roles', 'delete_users'],
                         isStandard: false,
                         isSystemGod: true,
                         createdAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -321,6 +283,7 @@
 
                 var commitPromise = needsCommit ? batch.commit().catch(function (e) {
                     console.warn('Batch commit seed note:', e.message);
+                // eslint-disable-next-line compat/compat
                 }) : Promise.resolve();
 
                 return commitPromise.then(function () {
@@ -385,6 +348,7 @@
 
         switchView('loading');
 
+        // eslint-disable-next-line compat/compat
         Promise.all([
             db.collection('users').doc(user.uid).get(),
             loadPermissionLevels()
@@ -862,18 +826,8 @@
             lastSeenTd.attr('title', lastSeenFormatted.title);
             lastSeenTd.html(lastSeenFormatted.html);
 
-            // 7. Actions column (Send Notification & Delete buttons)
+            // 7. Actions column (Delete button)
             var actionsTd = $('<td class="text-center"></td>');
-            var sendNotifyBtn = $('<button class="btn btn-outline-primary btn-sm ml-1" title="שלח הודעה למשתמש זה"></button>')
-                .html('<i class="fas fa-paper-plane ml-1"></i> הודעה')
-                .click(function () {
-                    openSendNotificationModal(u.uid);
-                });
-
-            if (!currentUserPermissions.canSendNotifications) {
-                sendNotifyBtn.prop('disabled', true).attr('title', 'אין לך הרשאה לשליחת הודעות מערכת');
-            }
-
             var deleteBtn = $('<button class="btn btn-outline-danger btn-sm" title="מחק משתמש לצמיתות"></button>')
                 .html('<i class="fas fa-trash-alt ml-1"></i> מחק');
 
@@ -887,7 +841,7 @@
                 });
             }
 
-            actionsTd.append(sendNotifyBtn, deleteBtn);
+            actionsTd.append(deleteBtn);
             tr.append(userTd, emailTd, uidTd, roleTd, friendsTd, lastSeenTd, actionsTd);
             usersTableBody.append(tr);
         });
@@ -980,16 +934,7 @@
                 console.warn('Could not list semesters:', e);
             });
 
-        var notifsPromise = db.collection('users').doc(targetUid).collection('notifications').get()
-            .then(function (notifSnap) {
-                notifSnap.forEach(function (nDoc) {
-                    batch.delete(nDoc.ref);
-                });
-            }).catch(function (e) {
-                console.warn('Could not list notifications:', e);
-            });
-
-        Promise.all([semestersPromise, notifsPromise]).then(function () {
+        semestersPromise.then(function () {
             batch.delete(db.collection('users').doc(targetUid));
             return batch.commit();
         }).then(function () {
@@ -1260,7 +1205,6 @@
         }
 
         var isGod = (editingRoleLevel === 1);
-        var isStd = (editingRoleLevel === 0);
 
         // Populate inheritance checklist
         roleInheritsContainer.empty();
@@ -1435,7 +1379,7 @@
         var selectedPerms = [];
         var availablePerms = (typeof RoleManager !== 'undefined') ? RoleManager.getAvailablePermissions() : [];
         if (isGod) {
-            selectedPerms = ['access_admin', 'send_system_messages', 'modify_user_roles', 'manage_roles', 'delete_users'];
+            selectedPerms = ['access_admin', 'modify_user_roles', 'manage_roles', 'delete_users'];
         } else {
             // Only direct permissions are saved; inherited permissions are dynamically resolved
             selectedPerms = editingRoleDirectPerms.filter(function (p) {
@@ -1605,321 +1549,6 @@
         }).catch(function (err) {
             confirmDeleteRoleBtn.prop('disabled', false).html('<i class="fas fa-trash-alt ml-1"></i> מחק רמת הרשאה');
             alert('שגיאה במחיקת רמת ההרשאה: ' + err.message);
-        });
-    });
-
-    // ==========================================
-    // System Notification Modal & Sending Logic
-    // ==========================================
-
-    function updateSelectedUsersCount() {
-        var count = notifyUsersChecklist.find('.notify-user-chk:checked').length;
-        notifySelectedCountBadge.text('נבחרו ' + count + ' משתמשים');
-        if (count > 0) {
-            notifySelectedCountBadge.removeClass('badge-secondary').addClass('badge-primary');
-        } else {
-            notifySelectedCountBadge.removeClass('badge-primary').addClass('badge-secondary');
-        }
-    }
-
-    function populateUsersChecklist(preselectedUid) {
-        notifyUsersChecklist.empty();
-        notifyUserSearch.val('');
-
-        allUsers.forEach(function (u) {
-            var row = $('<div class="notify-user-row d-flex align-items-center justify-content-between"></div>');
-            row.attr('data-username', (u.username || '').toLowerCase());
-            row.attr('data-email', (u.email || '').toLowerCase());
-            row.attr('data-uid', (u.uid || '').toLowerCase());
-
-            var leftFlex = $('<div class="d-flex align-items-center"></div>');
-            var chk = $('<input type="checkbox" class="notify-user-chk ml-2">').val(u.uid);
-            if (preselectedUid && u.uid === preselectedUid) {
-                chk.prop('checked', true);
-                row.addClass('selected');
-            }
-
-            var avatarBg = (u.level === 1) ? '#d97706' : ((u.level === 0) ? '#4e73df' : '#4f46e5');
-            var avatarLetter = u.username ? u.username.charAt(0).toUpperCase() : '?';
-            var avatar = $('<div class="notify-user-avatar ml-2" style="background-color: ' + avatarBg + '"></div>').text(avatarLetter);
-
-            var userMeta = $('<div></div>');
-            var nameSpan = $('<span></span>').text(u.username);
-            if (typeof RoleManager !== 'undefined') {
-                RoleManager.applyRoleHover(nameSpan, u);
-            } else if (u.level === 1) {
-                nameSpan.addClass('admin-golden-gradient');
-            } else {
-                nameSpan.addClass('user-name-standard');
-            }
-
-            userMeta.append($('<div class="font-weight-bold small"></div>').append(nameSpan));
-            if (u.email) {
-                userMeta.append($('<small class="text-muted d-block"></small>').text(u.email));
-            }
-            leftFlex.append(chk, avatar, userMeta);
-
-            var roleBadgeClass = (u.level === 1) ? 'badge-role-system-god' : ((u.level === 0) ? 'badge-role-user' : 'badge-role-custom');
-            var rName = (typeof RoleManager !== 'undefined' ? (RoleManager.getRoleName ? RoleManager.getRoleName(u.level) : RoleManager.getRoleSystemName(u.level)) : '') || (u.level === 1 ? 'מנהל מערכת' : 'User');
-            var rightBadge = $('<span class="badge ' + roleBadgeClass + '"></span>').text(rName + ' (' + u.level + ')');
-
-            row.append(leftFlex, rightBadge);
-            row.click(function (e) {
-                if (e.target.tagName !== 'INPUT') {
-                    chk.prop('checked', !chk.prop('checked')).trigger('change');
-                }
-            });
-            chk.change(function () {
-                if ($(this).is(':checked')) {
-                    row.addClass('selected');
-                } else {
-                    row.removeClass('selected');
-                }
-                updateSelectedUsersCount();
-            });
-
-            notifyUsersChecklist.append(row);
-        });
-
-        updateSelectedUsersCount();
-    }
-
-    notifyUserSearch.on('input', function () {
-        var q = $(this).val().trim().toLowerCase();
-        notifyUsersChecklist.find('.notify-user-row').each(function () {
-            var row = $(this);
-            if (!q) {
-                row.removeClass('d-none');
-                return;
-            }
-            var uName = row.attr('data-username') || '';
-            var uMail = row.attr('data-email') || '';
-            var uUid = row.attr('data-uid') || '';
-            if (uName.indexOf(q) !== -1 || uMail.indexOf(q) !== -1 || uUid.indexOf(q) !== -1) {
-                row.removeClass('d-none');
-            } else {
-                row.addClass('d-none');
-            }
-        });
-    });
-
-    notifySelectAllBtn.click(function () {
-        notifyUsersChecklist.find('.notify-user-row:not(.d-none) .notify-user-chk').prop('checked', true);
-        notifyUsersChecklist.find('.notify-user-row:not(.d-none)').addClass('selected');
-        updateSelectedUsersCount();
-    });
-
-    notifyDeselectAllBtn.click(function () {
-        notifyUsersChecklist.find('.notify-user-chk').prop('checked', false);
-        notifyUsersChecklist.find('.notify-user-row').removeClass('selected');
-        updateSelectedUsersCount();
-    });
-
-    $('input[name="notifyTargetMode"]').change(function () {
-        var mode = $('input[name="notifyTargetMode"]:checked').val();
-        if (mode === 'broadcast') {
-            notifyBroadcastInfo.removeClass('d-none');
-            notifySpecificContainer.addClass('d-none');
-        } else {
-            notifyBroadcastInfo.addClass('d-none');
-            notifySpecificContainer.removeClass('d-none');
-        }
-    });
-
-    function updateNotificationPreview() {
-        var type = notifyTypeSelect.val();
-        var sender = notifySenderName.val().trim() || 'מערכת CheeseMate';
-        var msg = notifyMessageText.val().trim() || '(תוכן ההודעה יוצג כאן...)';
-
-        notifyPreviewSender.text(sender);
-        notifyPreviewMsg.text(msg);
-        notifyCharCounter.text(notifyMessageText.val().length);
-
-        var badgeText = 'מערכת';
-        var badgeClass = 'badge-warning text-dark';
-        var iconHtml = '<i class="fas fa-bullhorn text-warning fa-lg"></i>';
-
-        if (type === 'update') {
-            badgeText = 'עדכון';
-            badgeClass = 'badge-primary text-white';
-            iconHtml = '<i class="fas fa-sparkles text-primary fa-lg"></i>';
-        } else if (type === 'alert') {
-            badgeText = 'התראה';
-            badgeClass = 'badge-danger text-white';
-            iconHtml = '<i class="fas fa-exclamation-triangle text-danger fa-lg"></i>';
-        }
-
-        notifyPreviewBadge.text(badgeText).attr('class', 'badge ml-2 ' + badgeClass);
-        notifyPreviewIcon.html(iconHtml);
-    }
-
-    notifyTypeSelect.change(updateNotificationPreview);
-    notifySenderName.on('input', updateNotificationPreview);
-    notifyMessageText.on('input', updateNotificationPreview);
-
-    function openSendNotificationModal(targetUid) {
-        if (!currentUserPermissions.canSendNotifications) {
-            alert('אין לך הרשאה לשליחת הודעות מערכת.');
-            return;
-        }
-
-        notifyForm[0].reset();
-        notifySenderName.val('מערכת CheeseMate');
-        notifyTypeSelect.val('system');
-        notifySendPush.prop('checked', true);
-        notifyProgressBox.addClass('d-none');
-        notifyResultAlert.addClass('d-none').text('');
-        notifySubmitBtn.prop('disabled', false).html('<i class="fas fa-paper-plane ml-1"></i> שלח הודעה');
-        notifyCancelBtn.prop('disabled', false);
-        notifyBroadcastCount.text(allUsers.length);
-
-        if (targetUid) {
-            notifyRadioSpecific.prop('checked', true).trigger('change');
-            populateUsersChecklist(targetUid);
-        } else {
-            notifyRadioBroadcast.prop('checked', true).trigger('change');
-            populateUsersChecklist(null);
-        }
-
-        updateNotificationPreview();
-        notifyModal.modal('show');
-    }
-
-    openNotifyModalBtn.click(function () {
-        openSendNotificationModal(null);
-    });
-
-    notifyForm.submit(function (e) {
-        e.preventDefault();
-        if (!currentUserPermissions.canSendNotifications) {
-            alert('אין לך הרשאה לשליחת הודעות מערכת.');
-            return;
-        }
-
-        var targetMode = $('input[name="notifyTargetMode"]:checked').val();
-        var targetUids = [];
-
-        if (targetMode === 'broadcast') {
-            targetUids = allUsers.map(function (u) { return u.uid; });
-        } else {
-            notifyUsersChecklist.find('.notify-user-chk:checked').each(function () {
-                targetUids.push($(this).val());
-            });
-        }
-
-        if (targetUids.length === 0) {
-            alert('יש לבחור לפחות משתמש אחד לקבלת ההודעה.');
-            return;
-        }
-
-        var senderName = notifySenderName.val().trim() || 'מערכת CheeseMate';
-        var notifType = notifyTypeSelect.val() || 'system';
-        var message = notifyMessageText.val().trim();
-        var sendPush = notifySendPush.is(':checked');
-
-        if (!message) {
-            alert('יש להזין תוכן להודעה.');
-            return;
-        }
-
-        notifySubmitBtn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm ml-1" role="status" aria-hidden="true"></span> שולח...');
-        notifyCancelBtn.prop('disabled', true);
-        notifyProgressBox.removeClass('d-none');
-        notifyResultAlert.addClass('d-none').text('');
-        notifyProgressBar.css('width', '10%');
-        notifyProgressPercent.text('10%');
-        notifyProgressLabel.text('כותב התראות ב-Firestore...');
-
-        var notifDocData = {
-            type: notifType,
-            fromUid: currentUser ? currentUser.uid : 'system',
-            fromUsername: senderName,
-            fromLevel: currentUserLevel,
-            fromRole: (currentUserLevel === 1 ? 'מנהל מערכת' : 'admin'),
-            message: message,
-            timestamp: Date.now(),
-            read: false
-        };
-
-        var BATCH_SIZE = 450;
-        var batchPromises = [];
-        var totalBatches = Math.ceil(targetUids.length / BATCH_SIZE);
-
-        for (var b = 0; b < totalBatches; b++) {
-            var chunk = targetUids.slice(b * BATCH_SIZE, (b + 1) * BATCH_SIZE);
-            var writeBatch = db.batch();
-            chunk.forEach(function (uId) {
-                var docRef = db.collection('users').doc(uId).collection('notifications').doc();
-                writeBatch.set(docRef, notifDocData);
-            });
-            batchPromises.push(writeBatch.commit());
-        }
-
-        Promise.all(batchPromises).then(function () {
-            notifyProgressBar.css('width', '50%');
-            notifyProgressPercent.text('50%');
-            notifyProgressLabel.text('התראות נשמרו ב-Firestore. שולח Web Push...');
-
-            if (!sendPush) {
-                return Promise.resolve();
-            }
-
-            var pushWorkerUrl = (typeof NotificationsManager !== 'undefined' && NotificationsManager.WORKER_URL) ?
-                NotificationsManager.WORKER_URL : 'https://cheesemate-push.yuvalkalan.workers.dev';
-            var broadcastTag = 'system-broadcast-' + Date.now();
-
-            var pushPromises = targetUids.map(function (tUid, idx) {
-                return fetch(pushWorkerUrl + '/send', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        targetUid: tUid,
-                        title: senderName,
-                        body: message,
-                        icon: '/icons/android-chrome-192x192.png',
-                        badge: '/icons/favicon-32x32.png',
-                        tag: broadcastTag,
-                        url: '/'
-                    })
-                }).then(function (res) {
-                    return res.json();
-                }).catch(function (err) {
-                    console.warn('Push error for ' + tUid, err);
-                    return null;
-                }).finally(function () {
-                    var completed = idx + 1;
-                    var pct = 50 + Math.floor((completed / targetUids.length) * 50);
-                    notifyProgressBar.css('width', pct + '%');
-                    notifyProgressPercent.text(pct + '%');
-                });
-            });
-
-            return Promise.all(pushPromises);
-        }).then(function () {
-            notifyProgressBar.css('width', '100%');
-            notifyProgressPercent.text('100%');
-            notifyProgressLabel.text('השליחה הושלמה בהצלחה!');
-
-            var modeText = (targetMode === 'broadcast') ? 'בשידור לכל ' + targetUids.length + ' המשתמשים' : 'ל-' + targetUids.length + ' משתמשים נבחרים';
-            notifyResultAlert.removeClass('d-none alert-danger')
-                .addClass('alert-success')
-                .html('<i class="fas fa-check-circle ml-1"></i> ההודעה נשלחה בהצלחה ' + modeText + '!');
-
-            notifySubmitBtn.html('<i class="fas fa-check ml-1"></i> נשלח בהצלחה!');
-
-            setTimeout(function () {
-                notifyModal.modal('hide');
-                notifySubmitBtn.prop('disabled', false).html('<i class="fas fa-paper-plane ml-1"></i> שלח הודעה');
-                notifyCancelBtn.prop('disabled', false);
-            }, 1800);
-        }).catch(function (err) {
-            console.error('Error sending system notifications:', err);
-            notifyProgressLabel.text('אירעה שגיאה בשליחה');
-            notifyResultAlert.removeClass('d-none alert-success')
-                .addClass('alert-danger')
-                .html('<i class="fas fa-exclamation-triangle ml-1"></i> שגיאה בשליחת ההודעות: ' + (err.message || err));
-            notifySubmitBtn.prop('disabled', false).html('<i class="fas fa-paper-plane ml-1"></i> שלח שוב');
-            notifyCancelBtn.prop('disabled', false);
         });
     });
 

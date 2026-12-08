@@ -1,7 +1,7 @@
 'use strict';
 
 /* global introJs, ColorHash, BootstrapDialog, ics, JsDiff, firebase, firebaseui, gtag */
-/* global CourseManager, CourseSelect, CourseButtonList, CourseExamInfo, CourseCalendar, CourseFeedback, PersonalArea, NotificationsManager */
+/* global CourseManager, CourseSelect, CourseButtonList, CourseExamInfo, CourseCalendar, CourseFeedback, PersonalArea, RoleManager */
 /* global courses_from_rishum, availableSemesters, currentSemester, scheduleSharingUserId */
 
 (function () {
@@ -29,7 +29,6 @@
     var courseExamInfo = null;
     var courseCalendar = null;
     var personalArea = null;
-    var notificationsManager = null;
 
     if (!crawlersInfo()) {
         cheeseforkInit();
@@ -184,7 +183,6 @@
         });
 
         courseCalendar = new CourseCalendar($('#course-calendar'), {
-            firestoreDb: firestoreDb,
             courseManager: courseManager,
             colorGenerator: courseColorGenerator,
             readonly: viewingSharedSchedule,
@@ -1015,9 +1013,6 @@
         firebase.initializeApp(config);
 
         firestoreDb = firebase.firestore();
-        if (courseCalendar) {
-            courseCalendar.firestoreDb = firestoreDb;
-        }
 
         firebaseStorage = firebase.app().storage('gs://files.cheesefork.cf');
 
@@ -1030,9 +1025,6 @@
                 }
                 if (stopCourseStudentCountsWatching) {
                     stopCourseStudentCountsWatching();
-                }
-                if (notificationsManager) {
-                    notificationsManager.stopWatching();
                 }
             },
             onUsernameChanged: function (username) {
@@ -1065,15 +1057,7 @@
             }
         });
 
-        notificationsManager = new NotificationsManager({
-            firestoreDb: firestoreDb,
-            element: $('#top-navbar-notifications'),
-            badgeElement: $('#notifications-badge'),
-            listElement: $('#notifications-list-container'),
-            markAllBtn: $('#notifications-mark-all-read')
-        });
         window.personalArea = personalArea;
-        window.notificationsManager = notificationsManager;
 
         watchCourseStudentCounts();
     }
@@ -1545,9 +1529,6 @@
             if (personalArea) {
                 personalArea.onUserSignedIn(user);
             }
-            if (notificationsManager) {
-                notificationsManager.onUserSignedIn(user);
-            }
             if (personalArea && window.location.search && window.location.search.indexOf('tab=friends') !== -1) {
                 setTimeout(function () {
                     personalArea.openDialog();
@@ -1566,9 +1547,6 @@
         function handleSignedOutUser() {
             if (personalArea) {
                 personalArea.stopWatching();
-            }
-            if (notificationsManager) {
-                notificationsManager.onUserSignedOut();
             }
             recomputeCourseStudentCounts();
             $('#top-navbar-personal-area').addClass('d-none');
