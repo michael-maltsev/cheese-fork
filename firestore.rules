@@ -139,8 +139,7 @@ service cloud.firestore {
 
     // Ensure permission level is not modified by unauthorized users on update
     function isLevelUnchangedForNonAdmin() {
-      return isAdmin() || canModifyUserRoles() ||
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['level']) ||
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['level']) ||
         (!('level' in resource.data) && (!('level' in request.resource.data) || request.resource.data.level == 0));
     }
 
@@ -162,18 +161,20 @@ service cloud.firestore {
          ('outgoingRequests' in request.resource.data && request.resource.data.outgoingRequests is list &&
           request.resource.data.outgoingRequests.size() >= resource.data.outgoingRequests.size() - 1))
       ) : (
-        (!('friends' in resource.data) || !(resource.data.friends is list) ||
-         ('friends' in request.resource.data && request.resource.data.friends is list &&
-          request.resource.data.friends.size() >= resource.data.friends.size() &&
-          request.resource.data.friends.hasAll(resource.data.friends))) &&
-        (!('incomingRequests' in resource.data) || !(resource.data.incomingRequests is list) ||
-         ('incomingRequests' in request.resource.data && request.resource.data.incomingRequests is list &&
-          request.resource.data.incomingRequests.size() >= resource.data.incomingRequests.size() &&
-          request.resource.data.incomingRequests.hasAll(resource.data.incomingRequests))) &&
-        (!('outgoingRequests' in resource.data) || !(resource.data.outgoingRequests is list) ||
-         ('outgoingRequests' in request.resource.data && request.resource.data.outgoingRequests is list &&
-          request.resource.data.outgoingRequests.size() >= resource.data.outgoingRequests.size() &&
-          request.resource.data.outgoingRequests.hasAll(resource.data.outgoingRequests)))
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['friends', 'incomingRequests', 'outgoingRequests']) || (
+          (!('friends' in resource.data) || !(resource.data.friends is list) ||
+           ('friends' in request.resource.data && request.resource.data.friends is list &&
+            request.resource.data.friends.size() >= resource.data.friends.size() &&
+            request.resource.data.friends.hasAll(resource.data.friends))) &&
+          (!('incomingRequests' in resource.data) || !(resource.data.incomingRequests is list) ||
+           ('incomingRequests' in request.resource.data && request.resource.data.incomingRequests is list &&
+            request.resource.data.incomingRequests.size() >= resource.data.incomingRequests.size() &&
+            request.resource.data.incomingRequests.hasAll(resource.data.incomingRequests))) &&
+          (!('outgoingRequests' in resource.data) || !(resource.data.outgoingRequests is list) ||
+           ('outgoingRequests' in request.resource.data && request.resource.data.outgoingRequests is list &&
+            request.resource.data.outgoingRequests.size() >= resource.data.outgoingRequests.size() &&
+            request.resource.data.outgoingRequests.hasAll(resource.data.outgoingRequests)))
+        )
       );
     }
 
@@ -364,22 +365,30 @@ service cloud.firestore {
         isValidUserDoc(request.resource.data) &&
         (!('level' in request.resource.data) || request.resource.data.level == 0 || isAdmin());
 
-      allow update: if (
-        isAdmin() ||
+      allow update: if isValidUserDoc(request.resource.data) && (
         (
-          canModifyUserRoles() &&
+          isAuthenticated() &&
+          isFriendFieldsUpdateOnly() &&
+          areFriendListsProtectedOnUpdate()
+        ) ||
+        (
+          isOwner(userId) &&
+          isLevelUnchangedForNonAdmin() &&
+          (!('level' in resource.data) || resource.data.level != 1) &&
+          (!('level' in request.resource.data) || request.resource.data.level != 1) &&
+          areFriendListsProtectedOnUpdate() &&
+          isUsernameProtectedOnUpdate()
+        ) ||
+        (
           !isOwner(userId) &&
           (!('level' in resource.data) || resource.data.level != 1) &&
-          (!('level' in request.resource.data) || request.resource.data.level != 1)
+          (!('level' in request.resource.data) || request.resource.data.level != 1) &&
+          areFriendListsProtectedOnUpdate() &&
+          isUsernameProtectedOnUpdate() &&
+          canModifyUserRoles()
         ) ||
-        (isOwner(userId) && isLevelUnchangedForNonAdmin() &&
-         (isAdmin() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['level']) ||
-          (!('level' in resource.data) && (!('level' in request.resource.data) || request.resource.data.level == 0)))) ||
-        (isAuthenticated() && isFriendFieldsUpdateOnly())
-      ) && isValidUserDoc(request.resource.data) &&
-      (isAdmin() || (areFriendListsProtectedOnUpdate() && isUsernameProtectedOnUpdate())) &&
-      (isAdmin() || isFriendFieldsUpdateOnly() || (!('level' in resource.data) || resource.data.level != 1)) &&
-      (isAdmin() || isFriendFieldsUpdateOnly() || (!('level' in request.resource.data) || request.resource.data.level != 1));
+        isAdmin()
+      );
 
       allow delete: if isOwner(userId) || isAdmin();
 
