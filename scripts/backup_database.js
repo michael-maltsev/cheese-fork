@@ -1,5 +1,5 @@
 /**
- * CheeseMate Database Local Backup Script
+ * CheeseFork Database Local Backup Script
  *
  * Backs up:
  *  1. All Firestore root collections ('users', 'permissionLevels', 'courseFeedback', 'courseFeedbackReports', etc.)
@@ -32,7 +32,7 @@ function loadEnvFile() {
 }
 loadEnvFile();
 
-const PROJECT_ID = 'cheesemate-yk';
+const PROJECT_ID = 'cheesefork-de9af';
 const CLOUDFLARE_ACCOUNT_ID = 'ee7a91c25accf74d7563fb9eb4a54f3e';
 const CLOUDFLARE_KV_NAMESPACE_ID = '4b0c98a463bd4b90ac435d4b7b59f18d';
 const CLOUDFLARE_API_TOKEN = process.env.CLOUDFLARE_API_TOKEN || '';
@@ -363,7 +363,7 @@ function getDirectorySize(dirPath) {
 
 async function main() {
   console.log('========================================================');
-  console.log('   🧀 CheeseMate Complete Database Local Backup Tool     ');
+  console.log('   🧀 CheeseFork Complete Database Local Backup Tool     ');
   console.log('========================================================\n');
 
   const startTime = Date.now();
@@ -498,7 +498,7 @@ async function main() {
 
   // Metadata
   const metadata = {
-    projectName: 'CheeseMate',
+    projectName: 'CheeseFork',
     projectId: PROJECT_ID,
     backupTimestamp: new Date().toISOString(),
     durationSeconds: Number(durationSec),

@@ -1,4 +1,4 @@
-# CheeseMate Refactoring Roadmap & Quality Plan
+# CheeseFork Refactoring Roadmap & Quality Plan
 
 This document establishes the official tracking register for known architectural issues, critical bugs, and algorithmic bottlenecks identified during the codebase review. It defines the phased refactoring schedule, acceptance criteria, and verification procedures.
 

@@ -853,7 +853,7 @@
 
             // Generate a unique UID every time to avoid overriding old events.
             // https://github.com/michael-maltsev/cheese-fork/issues/19
-            var icsCal = ics('cheesemate.cf-' + Date.now(), 'CheeseMate', extraCalendarHeaders, 'Asia/Jerusalem');
+            var icsCal = ics('cheesefork.cf-' + Date.now(), 'CheeseFork', extraCalendarHeaders, 'Asia/Jerusalem');
 
             // Schedule.
             var dateFrom = availableSemesters[currentSemester].start;
@@ -912,7 +912,7 @@
 
                 var exportCalendarDialog = BootstrapDialog.show({
                     title: ' ייצוא לקובץ iCalendar',
-                    message: 'קובץ ה-iCalendar נשמר בשרת של CheeseMate ומסתנכרן אוטומטית עם המערכת שבניתם בכל פתיחה של חלון זה. ' +
+                    message: 'קובץ ה-iCalendar נשמר בשרת של CheeseFork ומסתנכרן אוטומטית עם המערכת שבניתם בכל פתיחה של חלון זה. ' +
                         'הקישור קבוע פר משתמש וסמסטר, כך שניתן לייבא את הקישור עצמו לכלי שתומך בכך. ' +
                         'עבור כל עדכון נוסף מספיק לפתוח את החלון פעם נוספת, במקום הורדה וייבוא בכל פעם של הקובץ. ' +
                         'שימו לב שהעדכון לא מיידי, ברוב שירותי לוח השנה הסנכרון מתבצע אחת למספר שעות.<br>' +
@@ -1004,15 +1004,13 @@
     }
 
     function firebaseInit() {
-        var isHostingDomain = (typeof window !== 'undefined' && window.location &&
-            (window.location.hostname === 'cheesemate-yk.web.app' || window.location.hostname === 'cheesemate-yk.firebaseapp.com'));
         var config = {
-            apiKey: 'AIzaSyC7leQH8fYdT_ycbYsezVXSSYgtK1wBOEU',
-            authDomain: isHostingDomain ? window.location.hostname : 'cheesemate-yk.firebaseapp.com',
-            appId: '1:215004619874:web:2049a06ba5c2aa95fd1d3b',
-            projectId: 'cheesemate-yk',
-            storageBucket: 'cheesemate-yk.firebasestorage.app',
-            messagingSenderId: '215004619874'
+            apiKey: 'AIzaSyAfKPyTM83mkLgdQTdx9YS9UXywiswwIYI',
+            authDomain: 'cheesefork-de9af.firebaseapp.com',
+            databaseURL: 'https://cheesefork-de9af.firebaseio.com',
+            projectId: 'cheesefork-de9af',
+            storageBucket: 'cheesefork-de9af.appspot.com',
+            messagingSenderId: '916559682433'
         };
         firebase.initializeApp(config);
 
@@ -1021,7 +1019,7 @@
             courseCalendar.firestoreDb = firestoreDb;
         }
 
-        firebaseStorage = firebase.app().storage();
+        firebaseStorage = firebase.app().storage('gs://files.cheesefork.cf');
 
         personalArea = new PersonalArea({
             firestoreDb: firestoreDb,
@@ -1900,7 +1898,7 @@
                 }
                 $('#sharing-user-known').removeClass('d-none');
                 $('#sharing-user-unknown').addClass('d-none');
-                document.title = displayName + ' - CheeseMate - CheeseFork With Friends';
+                document.title = displayName + ' - CheeseFork - Your Cheesy Scheduler';
             } else {
                 if (typeof RoleManager !== 'undefined') {
                     RoleManager.applyRoleHover($('#sharing-user-name'), 0);
@@ -1909,7 +1907,7 @@
                 }
                 $('#sharing-user-unknown').removeClass('d-none');
                 $('#sharing-user-known').addClass('d-none');
-                document.title = 'CheeseMate - CheeseFork With Friends';
+                document.title = 'CheeseFork - Your Cheesy Scheduler';
             }
 
             if (!firstDataLoaded) {
@@ -1962,7 +1960,7 @@
         }
         $('#friend-schedule-banner').css('display', 'flex');
 
-        document.title = viewingFriendName + ' - מערכת שעות - CheeseMate';
+        document.title = viewingFriendName + ' - מערכת שעות - CheeseFork';
 
         if (!isPopState) {
             try {
@@ -2024,7 +2022,7 @@
         courseButtonList.setReadonly(false);
         courseCalendar.setReadonly(false);
 
-        document.title = 'CheeseMate - CheeseFork With Friends';
+        document.title = 'CheeseFork - Your Cheesy Scheduler';
 
         if (!isPopState) {
             try {
@@ -2041,7 +2039,7 @@
         });
     }
 
-    window.cheeseMateViewFriendSchedule = function (friendUid, friendName) {
+    window.cheeseForkViewFriendSchedule = function (friendUid, friendName) {
         watchFriendSchedule(friendUid, friendName);
     };
 
@@ -2835,7 +2833,7 @@
         } else {
             result = $('<div>');
 
-            var explanation = 'מעכשיו תוכלו להתעדכן בכל השינויים שקורים בקורסים שלכם דרך CheeseMate! ' +
+            var explanation = 'מעכשיו תוכלו להתעדכן בכל השינויים שקורים בקורסים שלכם דרך CheeseFork! ' +
                 'לחצו על הכפתור <b>אשר שינויים</b>, ובכל פעם שיהיו שינויים באחד הקורסים שאתם רשומים אליו, אתם תראו אותם פה בחלון השינויים.';
 
             result.html(explanation);
@@ -2990,7 +2988,7 @@
         }
 
         var content = $('<div class="col-md-12"></div>');
-        var title = semesterFriendlyName(currentSemester) + ' - CheeseMate';
+        var title = semesterFriendlyName(currentSemester) + ' - CheeseFork';
 
         if (courseParameter !== null) {
             if (courseManager.doesExist(courseParameter)) {

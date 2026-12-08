@@ -1,4 +1,4 @@
-# CheeseMate
+# CheeseFork
 
 ![logo](logo.png)
 

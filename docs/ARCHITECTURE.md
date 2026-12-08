@@ -1,10 +1,10 @@
-# CheeseMate System & Component Architecture
+# CheeseFork System & Component Architecture
 
 ## 1. High-Level System Overview
 
-**CheeseMate** is an interactive, multi-user schedule planner and academic companion designed for Technion (Israel Institute of Technology) students. It is an evolved fork of the open-source **CheeseFork** schedule engine originally authored by Michael Maltsev.
+**CheeseFork** is an interactive, multi-user schedule planner and academic companion designed for Technion (Israel Institute of Technology) students, originally authored by Michael Maltsev.
 
-While the original CheeseFork engine provided client-side single-user schedule visualization and constraint satisfaction (conflict detection, ICS export, and exam schedules), CheeseMate extends the platform into a collaborative social academic network:
+In addition to client-side schedule visualization and constraint satisfaction (conflict detection, ICS export, and exam schedules), CheeseFork provides collaborative social academic features:
 - **Collaborative Schedules:** Real-time synchronization of student schedules via Google Cloud Firestore.
 - **Friend Schedules & Co-registration Tracking:** Users can add friends, view friend schedules side-by-side, and identify shared lectures/tutorials via visual badges.
 - **Course & Event Social Density:** Displays real-time counts of other students and mutual friends attending specific courses and lessons.
@@ -134,7 +134,7 @@ graph TD
 - **Communication:**
   - Maintains real-time listener on `users/{uid}`.
   - Queries `RoleManager` to decorate friend entries with role descriptions and gradient styling.
-  - Exposes `window.cheeseMateViewFriendSchedule` allowing one-click friend schedule inspection.
+  - Exposes `window.cheeseForkViewFriendSchedule` allowing one-click friend schedule inspection.
 
 ### 5.8 `NotificationsManager` (`components/notifications/`)
 - **Lifecycle & Binding:** Renders the top-navbar notification bell dropdown and unread counter badge. Manages browser Web Push registration via `/sw.js`.

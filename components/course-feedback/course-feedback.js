@@ -13,28 +13,6 @@ var CourseFeedback = (function () {
 
     var authReady = false;
     var authReadyCallbacks = null;
-    var feedbackFirestore = null;
-
-    function getFeedbackFirestore() {
-        if (!feedbackFirestore) {
-            var cheeseforkConfig = {
-                apiKey: 'AIzaSyAfKPyTM83mkLgdQTdx9YS9UXywiswwIYI',
-                authDomain: 'cheesefork-de9af.firebaseapp.com',
-                databaseURL: 'https://cheesefork-de9af.firebaseio.com',
-                projectId: 'cheesefork-de9af',
-                storageBucket: 'cheesefork-de9af.appspot.com',
-                messagingSenderId: '916559682433'
-            };
-            var app;
-            try {
-                app = firebase.app('cheesefork');
-            } catch (e) {
-                app = firebase.initializeApp(cheeseforkConfig, 'cheesefork');
-            }
-            feedbackFirestore = app.firestore();
-        }
-        return feedbackFirestore;
-    }
 
     // currentUser is null both when signed out and before the initial auth state is
     // restored, and the compat SDK doesn't expose authStateReady, so tell the two apart
@@ -159,7 +137,7 @@ var CourseFeedback = (function () {
                 // Pages without a login flow of their own point at one that has it.
                 (options.loginUrl
                     ? '<br>' +
-                        '<a href="' + options.loginUrl + '" target="_blank">התחברו באתר CheeseMate</a>' +
+                        '<a href="' + options.loginUrl + '" target="_blank">התחברו באתר CheeseFork</a>' +
                         ' ולאחר מכן רעננו עמוד זה.'
                     : '') +
             '</div>');
@@ -202,7 +180,7 @@ var CourseFeedback = (function () {
                         posts: firebase.firestore.FieldValue.arrayUnion(data)
                     };
 
-                    getFeedbackFirestore().collection('courseFeedback').doc(course)
+                    firebase.firestore().collection('courseFeedback').doc(course)
                         .set(update, {merge: true})
                         .then(function () {
                             options.onSubmit();
@@ -369,7 +347,7 @@ var CourseFeedback = (function () {
                     posts: firebase.firestore.FieldValue.arrayUnion(data)
                 };
 
-                getFeedbackFirestore().collection('courseFeedbackReports').doc(course)
+                firebase.firestore().collection('courseFeedbackReports').doc(course)
                     .set(update, {merge: true})
                     .then(function () {
                         options.onSubmit();
@@ -696,7 +674,7 @@ var CourseFeedback = (function () {
         };
 
         if (typeof firebase !== 'undefined') {
-            getFeedbackFirestore().collection('courseFeedback').doc(course).get()
+            firebase.firestore().collection('courseFeedback').doc(course).get()
                 .then(function (doc) {
                     var posts = [];
                     if (doc.exists) {

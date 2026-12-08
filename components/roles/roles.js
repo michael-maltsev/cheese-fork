@@ -3,7 +3,7 @@
 /* global $ */
 
 /**
- * CheeseMate Modular Role and Permission System
+ * CheeseFork Modular Role and Permission System
  *
  * Permission Hierarchy:
  * - "מנהל מערכת" (Level 1): Highest level in the system. Built-in default with full access
@@ -24,7 +24,7 @@ var RoleManager = (function () {
 
     // Available specific action permissions across the system
     var AVAILABLE_PERMISSIONS = [
-        { id: 'access_admin', label: 'גישה ללוח הניהול (Access Admin Panel)', description: 'הרשאה לפתוח ולצפות בלוח הניהול של CheeseMate' },
+        { id: 'access_admin', label: 'גישה ללוח הניהול (Access Admin Panel)', description: 'הרשאה לפתוח ולצפות בלוח הניהול של CheeseFork' },
         { id: 'send_system_messages', label: 'שליחת הודעות מערכת (Send System Notifications)', description: 'הרשאה לשדר הודעות מערכת והתראות Push לכל המשתמשים או למשתמשים נבחרים' },
         { id: 'modify_user_roles', label: 'שינוי דרגות משתמשים (Modify Users\' Permission Levels)', description: 'הרשאה לערוך ולשנות רמת הרשאה של משתמשים קיימים' },
         { id: 'manage_roles', label: 'ניהול רמות הרשאה (Manage Permission Levels)', description: 'הרשאה ליצור, לערוך ולמחוק רמות הרשאה במערכת' },

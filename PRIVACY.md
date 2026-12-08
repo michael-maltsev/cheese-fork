@@ -1,20 +1,20 @@
-# CheeseMate Privacy Policy
+# CheeseFork Privacy Policy
 
 Last updated: 2026-09-22
 
-CheeseMate (https://cheesefork.cf) is a free, open source schedule builder for Technion students. This policy describes what data the site handles, where it goes, and how you can control it. The full source code is available at https://github.com/michael-maltsev/cheese-fork, so everything described here can be verified.
+CheeseFork (https://cheesefork.cf) is a free, open source schedule builder for Technion students. This policy describes what data the site handles, where it goes, and how you can control it. The full source code is available at https://github.com/michael-maltsev/cheese-fork, so everything described here can be verified.
 
-CheeseMate is a static website. There is no CheeseMate-operated server that processes your data. All storage and authentication is handled by third-party services (mainly Google Firebase) directly from your browser, as described below.
+CheeseFork is a static website. There is no CheeseFork-operated server that processes your data. All storage and authentication is handled by third-party services (mainly Google Firebase) directly from your browser, as described below.
 
 ## Summary
 
-- You can use CheeseMate without an account. Your schedule is then stored only in your browser.
+- You can use CheeseFork without an account. Your schedule is then stored only in your browser.
 - Signing in is optional. It enables syncing your schedule across devices, sharing it with a link, a hosted iCalendar link, and posting course feedback.
 - The site uses Google Analytics.
 - Course feedback you post is public. Schedules and iCalendar files you share are visible to anyone who has the link.
 - Histogram sharing uploads only aggregate course statistics to a public GitHub repository, never your own grades or identity.
 
-## 1. Using CheeseMate without an account
+## 1. Using CheeseFork without an account
 
 When you are not signed in, the schedule you build (selected courses, chosen lesson groups, and custom events) is stored in your browser's local storage, per semester. It is not sent to any server.
 
@@ -29,9 +29,9 @@ This data stays on your device until you clear the site's data in your browser.
 
 ## 2. Signing in
 
-Authentication is provided by Firebase Authentication (Google). You can sign in with a Google account or with an email address and password. When you sign in, Firebase provides CheeseMate with your user ID, email address, and display name (and, for Google sign-in, your profile picture URL). CheeseMate does not use Facebook or any other social sign-in.
+Authentication is provided by Firebase Authentication (Google). You can sign in with a Google account or with an email address and password. When you sign in, Firebase provides CheeseFork with your user ID, email address, and display name (and, for Google sign-in, your profile picture URL). CheeseFork does not use Facebook or any other social sign-in.
 
-When you are signed in, CheeseMate stores your display name in its database so that it can be shown to people you share your schedule with (see section 4). Your email address is not stored by CheeseMate outside of Firebase Authentication itself.
+When you are signed in, CheeseFork stores your display name in its database so that it can be shown to people you share your schedule with (see section 4). Your email address is not stored by CheeseFork outside of Firebase Authentication itself.
 
 Firebase Authentication keeps your session in your browser (local storage or IndexedDB) so you stay signed in between visits. Signing out clears it.
 
@@ -63,39 +63,39 @@ If you are signed in, the file is uploaded to Firebase Cloud Storage and made av
 
 You can read course feedback (reviews) without signing in. Posting feedback requires signing in.
 
-When you post feedback, the following is stored in Cloud Firestore and shown publicly to all CheeseMate users, including through the embeddable feedback widget: the author name you type in the form (which may be anything you choose, and is not your account name), the semester, the review text, the workload and overall ratings, and the time of posting. As stated in the posting form, feedback is displayed anonymously, but your account identity is retained for moderation purposes. Feedback that violates the posting guidelines may be removed.
+When you post feedback, the following is stored in Cloud Firestore and shown publicly to all CheeseFork users, including through the embeddable feedback widget: the author name you type in the form (which may be anything you choose, and is not your account name), the semester, the review text, the workload and overall ratings, and the time of posting. As stated in the posting form, feedback is displayed anonymously, but your account identity is retained for moderation purposes. Feedback that violates the posting guidelines may be removed.
 
-When you report a post as inappropriate, the email address and reason you enter, together with the reported post's text, author name, and timestamp, are stored in Cloud Firestore. Reports are visible only to the CheeseMate maintainers and are used to review the reported content and, if needed, to follow up with you.
+When you report a post as inappropriate, the email address and reason you enter, together with the reported post's text, author name, and timestamp, are stored in Cloud Firestore. Reports are visible only to the CheeseFork maintainers and are used to review the reported content and, if needed, to follow up with you.
 
 ## 7. Sharing histograms
 
-CheeseMate shows grade histograms collected from the Technion grades website. You can contribute histograms by running a script (share-histograms.js) on https://grades.technion.ac.il/, either via a bookmarklet or via the Technion Plus Plus browser extension. This only happens when you explicitly start it.
+CheeseFork shows grade histograms collected from the Technion grades website. You can contribute histograms by running a script (share-histograms.js) on https://grades.technion.ac.il/, either via a bookmarklet or via the Technion Plus Plus browser extension. This only happens when you explicitly start it.
 
 The script runs inside your own session on the Technion grades website and reads the course pages available to you. For each course it extracts only aggregate, non-personal information: the number of students, pass/fail counts, pass percentage, minimum, maximum, average, median, the list of course staff, and the histogram image itself. Your own grades, name, ID number, or any other personal details are not read or uploaded.
 
-The extracted data is sent from your browser directly to the GitHub API and committed to the public repository https://github.com/michael-maltsev/technion-histograms using CheeseMate's own GitHub credentials, so the contribution is not attributed to you or your GitHub account. Nothing is uploaded until you click the share button in the script's interface.
+The extracted data is sent from your browser directly to the GitHub API and committed to the public repository https://github.com/michael-maltsev/technion-histograms using CheeseFork's own GitHub credentials, so the contribution is not attributed to you or your GitHub account. Nothing is uploaded until you click the share button in the script's interface.
 
 ## 8. Analytics
 
-CheeseMate uses Google Analytics on the main site and on the embeddable feedback and histogram widgets. Google Analytics collects information such as the pages you visit, your browser and device type, approximate location derived from your IP address, and interaction events (for example, which navigation buttons or popup options were clicked). Google Analytics sets cookies in your browser for this purpose.
+CheeseFork uses Google Analytics on the main site and on the embeddable feedback and histogram widgets. Google Analytics collects information such as the pages you visit, your browser and device type, approximate location derived from your IP address, and interaction events (for example, which navigation buttons or popup options were clicked). Google Analytics sets cookies in your browser for this purpose.
 
-CheeseMate does not send your name, email, user ID, or schedule contents to Google Analytics. You can block Google Analytics with a content blocker or with Google's opt-out browser add-on. Google's own privacy policy is available at https://policies.google.com/privacy.
+CheeseFork does not send your name, email, user ID, or schedule contents to Google Analytics. You can block Google Analytics with a content blocker or with Google's opt-out browser add-on. Google's own privacy policy is available at https://policies.google.com/privacy.
 
 ## 9. Third-party services and content
 
-Using CheeseMate causes your browser to contact the following services. Each of them receives standard connection information such as your IP address and browser details, and is governed by its own privacy policy.
+Using CheeseFork causes your browser to contact the following services. Each of them receives standard connection information such as your IP address and browser details, and is governed by its own privacy policy.
 
 - **Google Firebase** (Authentication, Cloud Firestore, Cloud Storage) and Firebase SDKs loaded from www.gstatic.com. Privacy policy: https://firebase.google.com/support/privacy.
 - **Google Analytics**, loaded from www.googletagmanager.com. See section 8.
 - **Course catalog and data files** loaded from ug.cheesefork.cf, sap.cheesefork.cf, and michael-maltsev.github.io (hosted on GitHub Pages). These contain only public course information, histograms, and calendar data; no user data is sent to them beyond the request itself.
-- **Facebook Page plugin**. The "weekly graph" popup embeds the CheeseMate Facebook page in an iframe served by Facebook. Facebook may set cookies and collect data when that popup is displayed, according to Facebook's privacy policy. The plugin is only loaded when the popup is shown, and you can disable the popup from within it.
+- **Facebook Page plugin**. The "weekly graph" popup embeds the CheeseFork Facebook page in an iframe served by Facebook. Facebook may set cookies and collect data when that popup is displayed, according to Facebook's privacy policy. The plugin is only loaded when the popup is shown, and you can disable the popup from within it.
 - **Hosting**. The site itself is served by GitHub Pages, which may keep standard server access logs.
 
-The site also contains links to external sites and communities (Technion websites, Technion scans, WhatsApp, Telegram, Discord, Facebook groups, the Chrome Web Store). Following a link takes you to a site with its own policy, and CheeseMate does not share your data with them.
+The site also contains links to external sites and communities (Technion websites, Technion scans, WhatsApp, Telegram, Discord, Facebook groups, the Chrome Web Store). Following a link takes you to a site with its own policy, and CheeseFork does not share your data with them.
 
 ## 10. Cookies and browser storage
 
-CheeseMate itself does not set cookies. It uses local storage for the data described in section 1, and Firebase Authentication uses local storage or IndexedDB to keep you signed in. Google Analytics and the Facebook Page plugin may set their own cookies as described above.
+CheeseFork itself does not set cookies. It uses local storage for the data described in section 1, and Firebase Authentication uses local storage or IndexedDB to keep you signed in. Google Analytics and the Facebook Page plugin may set their own cookies as described above.
 
 ## 11. Retention and deletion
 
@@ -116,4 +116,4 @@ This policy may be updated when the site's features change. The date at the top 
 
 ## 14. Contact
 
-CheeseMate is developed and maintained by Michael Maltsev. For privacy questions or data deletion requests, send a message to the CheeseMate Facebook page at https://www.facebook.com/cheesefork.technion or open an issue at https://github.com/michael-maltsev/cheese-fork/issues.
+CheeseFork is developed and maintained by Michael Maltsev. For privacy questions or data deletion requests, send a message to the CheeseFork Facebook page at https://www.facebook.com/cheesefork.technion or open an issue at https://github.com/michael-maltsev/cheese-fork/issues.

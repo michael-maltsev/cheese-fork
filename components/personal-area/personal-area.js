@@ -620,7 +620,7 @@ var PersonalArea = (function () {
                 if (that.dialog) {
                     that.dialog.close();
                 }
-                var viewFn = window.cheeseMateViewFriendSchedule;
+                var viewFn = window.cheeseForkViewFriendSchedule;
                 if (viewFn && friend.uid) {
                     viewFn(friend.uid, friend.username);
                 }

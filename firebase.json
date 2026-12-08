@@ -2,25 +2,10 @@
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json",
-    "database": "(default)",
-    "location": "me-west1"
-  },
-  "auth": {
-    "providers": {
-      "emailPassword": true,
-      "googleSignIn": {
-        "oAuthBrandDisplayName": "CheeseMate",
-        "supportEmail": "yuvalkalan@gmail.com",
-        "authorizedRedirectUris": [
-          "https://cheesemate-yk.firebaseapp.com/__/auth/handler",
-          "https://cheesemate-yk.web.app/__/auth/handler",
-          "http://localhost:8000"
-        ]
-      }
-    }
+    "database": "(default)"
   },
   "hosting": {
-    "site": "cheesemate-yk",
+    "site": "cheesefork-de9af",
     "public": ".",
     "cleanUrls": true,
     "rewrites": [
@@ -45,24 +30,10 @@
       "package.json",
       "package-lock.json",
       "eslint.config.mjs",
-      "cloudflare-worker/**",
       "netlify.toml",
       "CNAME"
     ],
     "headers": [
-      {
-        "source": "/sw.js",
-        "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "no-cache, no-store, must-revalidate"
-          },
-          {
-            "key": "Service-Worker-Allowed",
-            "value": "/"
-          }
-        ]
-      },
       {
         "source": "**/*.@(html|js|css)",
         "headers": [

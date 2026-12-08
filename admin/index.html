@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-    <title>CheeseMate - ניהול מערכת | Admin Dashboard</title>
+    <title>CheeseFork - ניהול מערכת | Admin Dashboard</title>
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
     <link rel="shortcut icon" href="/favicon.ico">
     <link rel="stylesheet" href="/modules/bootstrap-rtl/css/bootstrap.min.css">
@@ -17,8 +17,8 @@
     <nav class="navbar navbar-expand-md admin-header py-2 mb-4">
         <div class="container-fluid">
             <a class="admin-brand" href="/admin">
-                <img src="/logo.png" alt="CheeseMate Logo" height="32" class="d-inline-block align-top">
-                <span>CheeseMate <span class="badge badge-primary font-weight-normal ml-1">ניהול</span></span>
+                <img src="/logo.png" alt="CheeseFork Logo" height="32" class="d-inline-block align-top">
+                <span>CheeseFork <span class="badge badge-primary font-weight-normal ml-1">ניהול</span></span>
             </a>
 
             <div class="d-flex align-items-center ml-auto">
@@ -192,7 +192,7 @@
                                 <button id="admin-open-notify-modal-btn" class="btn btn-warning btn-sm font-weight-bold ml-2 text-dark shadow-sm" title="שליחת הודעת מערכת למשתמשים">
                                     <i class="fas fa-bullhorn ml-1"></i> שליחת הודעת מערכת
                                 </button>
-                                <a href="https://console.firebase.google.com/project/cheesemate-yk/authentication/users" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm ml-2" title="פתיחת מסוף משתמשי Firebase Authentication">
+                                <a href="https://console.firebase.google.com/project/cheesefork-de9af/authentication/users" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm ml-2" title="פתיחת מסוף משתמשי Firebase Authentication">
                                     <i class="fas fa-external-link-alt ml-1"></i> מסוף Firebase Auth
                                 </a>
                                 <button id="admin-refresh-users-btn" class="btn btn-outline-secondary btn-sm" title="רענן נתונים">
@@ -267,7 +267,7 @@
                         <div class="d-flex align-items-start">
                             <i class="fas fa-shield-alt fa-2x text-primary ml-3 mt-1"></i>
                             <div>
-                                <h6 class="font-weight-bold mb-1 text-primary">מדרג רמות ההרשאה של CheeseMate</h6>
+                                <h6 class="font-weight-bold mb-1 text-primary">מדרג רמות ההרשאה של CheeseFork</h6>
                                 <p class="small text-muted mb-0">
                                     <strong>"מנהל מערכת" (רמה 1)</strong> הינה הרמה הגבוהה ביותר במערכת ומוגדרת ישירות במערכת. רמה זו מעניקה גישה מלאה ללוח הניהול, יצירה/עריכה/מחיקה של דרגות הרשאה, שינוי דרגות משתמשים, שליחת הודעות מערכת ומחיקת משתמשים.<br>
                                     <strong>"User" (רמה 0)</strong> הינה רמת הבסיס הרגילה. ניתן להגדיר דרגות נוספות עם מזהה סידורי ייחודי, שם מערכת שיוצג בריחוף עכבר, ביטוי צבע זיהוי ייחודי, הורשת סמכויות והרשאות לפעולות ספציפיות.
@@ -382,7 +382,7 @@
                             <div class="col-md-7">
                                 <div class="form-group">
                                     <label for="notify-sender-name" class="font-weight-bold small">שם השולח / כותרת:</label>
-                                    <input type="text" id="notify-sender-name" class="form-control" value="מערכת CheeseMate" maxlength="100" required>
+                                    <input type="text" id="notify-sender-name" class="form-control" value="מערכת CheeseFork" maxlength="100" required>
                                 </div>
                             </div>
                             <div class="col-md-5">
@@ -427,7 +427,7 @@
                                     <div class="flex-grow-1">
                                         <div class="d-flex align-items-center mb-1">
                                             <span class="badge badge-warning text-dark ml-2" id="notify-preview-badge">מערכת</span>
-                                            <strong class="small text-dark" id="notify-preview-sender">מערכת CheeseMate</strong>
+                                            <strong class="small text-dark" id="notify-preview-sender">מערכת CheeseFork</strong>
                                         </div>
                                         <div id="notify-preview-msg" class="text-secondary small" style="word-break: break-word;">
                                             (תוכן ההודעה יוצג כאן...)
@@ -484,7 +484,7 @@
                         <i class="fas fa-info-circle ml-1"></i> פעולה זו תמחק לצמיתות את כל נתוני המשתמש: מערכות שעות בכל הסמסטרים, רשימת החברים וההתראות. לא ניתן לשחזר פעולה זו!
                     </p>
                     <div class="alert alert-warning small mb-0 py-2">
-                        <i class="fas fa-shield-alt ml-1"></i> <strong>הערה:</strong> להסרת חשבון ההתחברות עצמו מ-Firebase Auth (ללא Cloud Functions), היכנס ל-<a href="https://console.firebase.google.com/project/cheesemate-yk/authentication/users" target="_blank" rel="noopener" class="font-weight-bold">מסוף המשתמשים ב-Firebase Console</a>.
+                        <i class="fas fa-shield-alt ml-1"></i> <strong>הערה:</strong> להסרת חשבון ההתחברות עצמו מ-Firebase Auth (ללא Cloud Functions), היכנס ל-<a href="https://console.firebase.google.com/project/cheesefork-de9af/authentication/users" target="_blank" rel="noopener" class="font-weight-bold">מסוף המשתמשים ב-Firebase Console</a>.
                     </div>
                 </div>
                 <div class="modal-footer">

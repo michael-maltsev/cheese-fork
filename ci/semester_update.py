@@ -13,7 +13,7 @@ def get_last_semesters():
         "https://michael-maltsev.github.io/technion-sap-info-fetcher/last_semesters.json"
     )
 
-    headers = {"User-Agent": "CheeseMate-CI/1.0"}
+    headers = {"User-Agent": "CheeseFork-CI/1.0"}
     latest_semesters = requests.get(latest_semesters_url, headers=headers).json()
     sap_semesters_response = requests.get(sap_semesters_url, headers=headers).json()
 

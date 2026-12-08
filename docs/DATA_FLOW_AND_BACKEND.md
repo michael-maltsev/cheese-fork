@@ -1,8 +1,8 @@
-# CheeseMate Data Flow, Firestore Schema & Backend Architecture
+# CheeseFork Data Flow, Firestore Schema & Backend Architecture
 
 ## 1. Cloud Firestore Data Model
 
-CheeseMate utilizes Google Cloud Firestore as its primary real-time database. The schema is organized into root collections and sub-collections structured to balance data privacy with real-time collaborative queries.
+CheeseFork utilizes Google Cloud Firestore as its primary real-time database. The schema is organized into root collections and sub-collections structured to balance data privacy with real-time collaborative queries.
 
 ```
 Firestore Root
@@ -160,7 +160,7 @@ sequenceDiagram
     participant FS as Firestore
 
     User->>PA: Clicks "View Schedule" on Friend profile
-    PA->>Main: cheeseMateViewFriendSchedule(friendUid, friendName)
+    PA->>Main: cheeseForkViewFriendSchedule(friendUid, friendName)
     Main->>Main: Backs up own session into ownSavedSession
     Main->>CBL: setReadonly(true)
     Main->>CC: setReadonly(true)
@@ -204,5 +204,5 @@ sequenceDiagram
     CFW->>SW: Dispatches encrypted Web Push payload
     SW->>Bob: Shows desktop/mobile OS notification banner
     Bob->>SW: Clicks notification
-    SW->>Bob: Focuses or opens CheeseMate tab
+    SW->>Bob: Focuses or opens CheeseFork tab
 ```

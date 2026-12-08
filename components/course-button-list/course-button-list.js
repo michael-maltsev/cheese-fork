@@ -909,7 +909,7 @@ var CourseButtonList = (function () {
 
                 var doView = function () {
                     $('.modal').modal('hide');
-                    var viewFn = window.cheeseMateViewFriendSchedule;
+                    var viewFn = window.cheeseForkViewFriendSchedule;
                     if (viewFn && f.uid) {
                         viewFn(f.uid, friendName);
                     }

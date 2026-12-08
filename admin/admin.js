@@ -1,17 +1,15 @@
-/* CheeseMate Admin Dashboard Logic */
+/* CheeseFork Admin Dashboard Logic */
 
 (function () {
     'use strict';
 
-    var isHostingDomain = (typeof window !== 'undefined' && window.location &&
-        (window.location.hostname === 'cheesemate-yk.web.app' || window.location.hostname === 'cheesemate-yk.firebaseapp.com'));
     var firebaseConfig = {
-        apiKey: 'AIzaSyC7leQH8fYdT_ycbYsezVXSSYgtK1wBOEU',
-        authDomain: isHostingDomain ? window.location.hostname : 'cheesemate-yk.firebaseapp.com',
-        appId: '1:215004619874:web:2049a06ba5c2aa95fd1d3b',
-        projectId: 'cheesemate-yk',
-        storageBucket: 'cheesemate-yk.firebasestorage.app',
-        messagingSenderId: '215004619874'
+        apiKey: 'AIzaSyAfKPyTM83mkLgdQTdx9YS9UXywiswwIYI',
+        authDomain: 'cheesefork-de9af.firebaseapp.com',
+        databaseURL: 'https://cheesefork-de9af.firebaseio.com',
+        projectId: 'cheesefork-de9af',
+        storageBucket: 'cheesefork-de9af.appspot.com',
+        messagingSenderId: '916559682433'
     };
 
     if (!firebase.apps.length) {
