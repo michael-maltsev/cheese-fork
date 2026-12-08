@@ -1,6 +1,6 @@
 'use strict';
 
-/* global HistogramBrowser, CourseFeedback, BootstrapDialog, showBootstrapDialogWithModelessButton, firebase, gtag, currentSemester */
+/* global HistogramBrowser, CourseFeedback, BootstrapDialog, showBootstrapDialogWithModelessButton, firebase, gtag, currentSemester, RoleManager */
 
 // eslint-disable-next-line no-unused-vars
 var CourseButtonList = (function () {
@@ -14,14 +14,50 @@ var CourseButtonList = (function () {
         this.onEnableCourse = options.onEnableCourse;
         this.onDisableCourse = options.onDisableCourse;
         this.onReorder = options.onReorder;
+        this.onToggleAvailableSlots = options.onToggleAvailableSlots;
+        this.onAvailableSlotsHoverIn = options.onAvailableSlotsHoverIn;
+        this.onAvailableSlotsHoverOut = options.onAvailableSlotsHoverOut;
 
         var that = this;
 
         that.sortableInitialized = false;
+        that.availableSlotsActive = false;
 
         if (that.readonly) {
             that.element.addClass('course-button-list-readonly');
         }
+
+        // Create "Show Available Slots" toggle button above course badges
+        var availableSlotsLabel = 'הצג חלונות פנויים';
+        var slotsSpanAbsolute = $('<div class="content-wrapper"></div>').html(
+            $('<span class="content-absolute"></span>').text(availableSlotsLabel)
+        );
+        var slotsSpanBoldHidden = $('<span class="content-bold-hidden"></span>').text(availableSlotsLabel);
+
+        that.availableSlotsContainer = $('<ul class="available-slots-button-container list-group"></ul>');
+        that.availableSlotsButton = $('<li class="list-group-item course-button-list-item available-slots-button-item"></li>');
+        that.availableSlotsButton
+            .click(function () {
+                var newActive = !that.availableSlotsActive;
+                that.setAvailableSlotsActive(newActive);
+                if (that.onToggleAvailableSlots) {
+                    that.onToggleAvailableSlots(newActive);
+                }
+            })
+            .hover(function () {
+                $(this).addClass('course-button-list-item-hovered');
+                if (that.onAvailableSlotsHoverIn) {
+                    that.onAvailableSlotsHoverIn();
+                }
+            }, function () {
+                $(this).removeClass('course-button-list-item-hovered');
+                if (that.onAvailableSlotsHoverOut) {
+                    that.onAvailableSlotsHoverOut();
+                }
+            })
+            .append(slotsSpanAbsolute, slotsSpanBoldHidden);
+        that.availableSlotsContainer.append(that.availableSlotsButton);
+        that.element.append(that.availableSlotsContainer);
 
         // Create a wrapper container inside the element for the badges
         that.badgeContainer = $('<ul class="course-button-list-badge-container list-group"></ul>');
@@ -37,6 +73,36 @@ var CourseButtonList = (function () {
         }
 
         that.infoDialogs = [];
+        that.courseStudentCounts = {};
+        that.courseFriendCounts = {};
+    }
+
+    function getFriendCountTooltipText(count, names) {
+        var namesSuffix = '';
+        if (names && names.length > 0) {
+            if (names.length <= 3) {
+                namesSuffix = ': ' + names.join(', ');
+            } else {
+                namesSuffix = ': ' + names.slice(0, 3).join(', ') + ' ועוד ' + (names.length - 3);
+            }
+        }
+        if (!count || count <= 0) {
+            return 'אין חברים הלוקחים קורס זה';
+        }
+        if (count === 1) {
+            return 'חבר אחד לוקח קורס זה' + namesSuffix + ' (לחץ להצגת הרשימה)';
+        }
+        return count + ' חברים לוקחים קורס זה' + namesSuffix + ' (לחץ להצגת הרשימה)';
+    }
+
+    function getStudentCountTooltipText(count) {
+        if (!count || count <= 0) {
+            return 'אין סטודנטים נוספים שלוקחים קורס זה בסמסטר הנוכחי';
+        }
+        if (count === 1) {
+            return 'סטודנט נוסף אחד לוקח קורס זה בסמסטר הנוכחי';
+        }
+        return count + ' סטודנטים נוספים לוקחים קורס זה בסמסטר הנוכחי';
     }
 
     function makeWhatsappGroupLinkContent(data) {
@@ -293,6 +359,41 @@ var CourseButtonList = (function () {
         var badge = $('<span class="badge badge-secondary float-right">' +
             '<span class="course-button-list-badge-text">i</span>' +
             '</span>');
+        var initialStudentCount = that.courseStudentCounts[course] || 0;
+        var studentCountBadge = $('<span class="badge badge-dark float-right course-student-count-badge">' +
+            '<i class="fas fa-user-friends course-student-count-icon"></i> ' +
+            '<span class="course-student-count-value">' + initialStudentCount + '</span>' +
+            '</span>');
+        studentCountBadge.prop('title', getStudentCountTooltipText(initialStudentCount))
+            .attr('data-toggle', 'tooltip')
+            .tooltip({
+                placement: 'top',
+                trigger: 'hover'
+            })
+            .click(function (e) {
+                e.stopPropagation();
+            });
+
+        var initialFriendData = that.courseFriendCounts[course] || { count: 0, names: [] };
+        var initialFriendCount = typeof initialFriendData === 'object' ? (initialFriendData.count || 0) : (initialFriendData || 0);
+        var initialFriendNames = typeof initialFriendData === 'object' ? (initialFriendData.names || []) : [];
+        var friendCountBadge = $('<span class="badge badge-danger float-right course-friend-count-badge">' +
+            '<i class="fas fa-heart course-friend-count-icon"></i> ' +
+            '<span class="course-friend-count-value">' + initialFriendCount + '</span>' +
+            '</span>');
+        friendCountBadge.prop('title', getFriendCountTooltipText(initialFriendCount, initialFriendNames))
+            .attr('data-toggle', 'tooltip')
+            .tooltip({
+                placement: 'top',
+                trigger: 'hover'
+            })
+            .click(function (e) {
+                e.stopPropagation();
+                e.preventDefault();
+                friendCountBadge.tooltip('hide');
+                that.showCourseFriendsModal(course);
+            });
+
         var color = that.colorGenerator(course);
         button.css('background-color', color)
             .click(function () {
@@ -308,7 +409,7 @@ var CourseButtonList = (function () {
                 $(this).removeClass('course-button-list-item-hovered');
                 that.onHoverOut(course);
             })
-            .append(dragHandle, spanAbsolute, spanBoldHidden, badge);
+            .append(dragHandle, spanAbsolute, spanBoldHidden, badge, studentCountBadge, friendCountBadge);
 
         // Add tooltip to badge.
         var courseDescriptionHtml = that.courseManager.getDescription(course, {html: true});
@@ -734,10 +835,152 @@ var CourseButtonList = (function () {
         return courseNumbers;
     };
 
+    CourseButtonList.prototype.setCourseStudentCounts = function (countsMap) {
+        var that = this;
+        that.courseStudentCounts = countsMap || {};
+
+        that.badgeContainer.find('li.list-group-item').each(function () {
+            var item = $(this);
+            var course = item.attr('data-course-number');
+            var count = that.courseStudentCounts[course] || 0;
+            var countBadge = item.find('.course-student-count-badge');
+            countBadge.find('.course-student-count-value').text(count);
+            var tooltipText = getStudentCountTooltipText(count);
+            countBadge.attr('data-original-title', tooltipText)
+                .prop('title', tooltipText);
+        });
+    };
+
+    CourseButtonList.prototype.setCourseFriendCounts = function (countsMap) {
+        var that = this;
+        that.courseFriendCounts = countsMap || {};
+
+        that.badgeContainer.find('li.list-group-item').each(function () {
+            var item = $(this);
+            var course = item.attr('data-course-number');
+            var friendData = that.courseFriendCounts[course] || { count: 0, names: [] };
+            var count = typeof friendData === 'object' ? (friendData.count || 0) : (friendData || 0);
+            var names = typeof friendData === 'object' ? (friendData.names || []) : [];
+            var countBadge = item.find('.course-friend-count-badge');
+            countBadge.find('.course-friend-count-value').text(count);
+            var tooltipText = getFriendCountTooltipText(count, names);
+            countBadge.attr('data-original-title', tooltipText)
+                .prop('title', tooltipText);
+        });
+    };
+
+    CourseButtonList.prototype.showCourseFriendsModal = function (course) {
+        var that = this;
+        var friendData = that.courseFriendCounts[course] || { count: 0, names: [], friends: [] };
+        var courseTitle = that.courseManager.getTitle(course);
+
+        var modalContent = $('<div class="course-friends-modal-container"></div>');
+
+        var detailsBox = $('<div class="course-friends-details-box p-3 mb-3 rounded border"></div>');
+        detailsBox.append($('<div class="course-friends-title font-weight-bold"></div>').text(courseTitle));
+        modalContent.append(detailsBox);
+
+        var friends = friendData.friends || [];
+        if (friends.length === 0) {
+            modalContent.append($('<div class="course-friends-empty text-center py-3">אין חברים הלוקחים קורס זה.</div>'));
+        } else {
+            var friendsList = $('<div class="list-group"></div>');
+            friends.forEach(function (f) {
+                var item = $('<div class="list-group-item course-friends-item d-flex justify-content-between align-items-center py-2 px-3"></div>');
+
+                var friendName = f.username || f.displayName || 'חבר';
+                var leftSide = $('<div class="d-flex align-items-center" style="cursor: pointer;" title="לחץ לצפייה במערכת של ' + friendName + '"></div>');
+                leftSide.append($('<span class="ml-3 text-danger"><i class="fas fa-heart fa-lg"></i></span>'));
+
+                var nameBox = $('<div></div>');
+                var nameDiv = $('<div class="course-friends-name font-weight-bold"></div>').text(friendName);
+                if (typeof RoleManager !== 'undefined') {
+                    RoleManager.applyRoleHover(nameDiv, f);
+                } else if (f.isAdmin || f.level === 1) {
+                    nameDiv.addClass('admin-golden-gradient');
+                } else if (f.level === 2) {
+                    nameDiv.addClass('role-atmosphere-gradient');
+                }
+                nameBox.append(nameDiv);
+                if (f.email) {
+                    nameBox.append($('<div class="course-friends-email small"></div>').text(f.email));
+                }
+                leftSide.append(nameBox);
+
+                var doView = function () {
+                    $('.modal').modal('hide');
+                    var viewFn = window.cheeseForkViewFriendSchedule;
+                    if (viewFn && f.uid) {
+                        viewFn(f.uid, friendName);
+                    }
+                };
+                leftSide.click(doView);
+
+                var viewBtn = $('<button type="button" class="btn btn-sm btn-outline-primary">' +
+                    '<i class="fas fa-calendar-alt ml-1"></i> צפה במערכת' +
+                    '</button>').click(doView);
+
+                item.append(leftSide, viewBtn);
+                friendsList.append(item);
+            });
+            modalContent.append(friendsList);
+        }
+
+        BootstrapDialog.show({
+            title: $('<span class="d-flex align-items-center"><i class="fas fa-heart text-danger ml-2"></i> חברים הלוקחים את הקורס (' + friends.length + ')</span>'),
+            message: modalContent,
+            buttons: [{
+                label: 'סגור',
+                cssClass: 'btn-secondary',
+                action: function (dialog) {
+                    dialog.close();
+                }
+            }]
+        });
+    };
+
     CourseButtonList.prototype.clear = function () {
         this.badgeContainer.find('[data-toggle="tooltip"]').tooltip('hide');
         this.destroySortable();
         this.badgeContainer.empty();
+    };
+
+    CourseButtonList.prototype.setAvailableSlotsActive = function (active) {
+        var that = this;
+        that.availableSlotsActive = !!active;
+        if (!that.availableSlotsButton) {
+            return;
+        }
+        if (that.availableSlotsActive) {
+            var color = that.colorGenerator('הצג חלונות פנויים');
+            that.availableSlotsButton.addClass('active').css('background-color', color);
+        } else {
+            that.availableSlotsButton.removeClass('active').css('background-color', '');
+        }
+    };
+
+    CourseButtonList.prototype.setAvailableSlotsHovered = function () {
+        if (this.availableSlotsButton) {
+            this.availableSlotsButton.addClass('course-button-list-item-hovered');
+        }
+    };
+
+    CourseButtonList.prototype.removeAvailableSlotsHovered = function () {
+        if (this.availableSlotsButton) {
+            this.availableSlotsButton.removeClass('course-button-list-item-hovered');
+        }
+    };
+
+    CourseButtonList.prototype.setReadonly = function (readonly) {
+        var that = this;
+        that.readonly = !!readonly;
+        if (that.readonly) {
+            that.element.addClass('course-button-list-readonly');
+            that.destroySortable();
+        } else {
+            that.element.removeClass('course-button-list-readonly');
+            that.initializeSortableIfNeeded();
+        }
     };
 
     return CourseButtonList;

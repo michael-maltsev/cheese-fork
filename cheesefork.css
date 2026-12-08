@@ -160,3 +160,25 @@ footer dark-mode-toggle {
 footer dark-mode-toggle::part(fieldset) {
     padding: 0;
 }
+
+/* Golden gradient for administrator names */
+.admin-golden-gradient {
+    background: linear-gradient(135deg, #a67c1e 0%, #eac159 25%, #966b12 50%, #f3ce72 75%, #8a5f00 100%);
+    -webkit-background-clip: text !important;
+    -webkit-text-fill-color: transparent !important;
+    background-clip: text !important;
+    color: #a67c1e !important;
+    display: inline-block;
+    font-weight: 700;
+}
+
+/* Red gradient for "א. אווירה" names */
+.role-atmosphere-gradient {
+    background: linear-gradient(135deg, #c02424 0%, #e83e8c 25%, #dc3545 50%, #f85032 75%, #b31217 100%);
+    -webkit-background-clip: text !important;
+    -webkit-text-fill-color: transparent !important;
+    background-clip: text !important;
+    color: #dc3545 !important;
+    display: inline-block;
+    font-weight: 700;
+}

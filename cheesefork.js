@@ -1,7 +1,7 @@
 'use strict';
 
 /* global introJs, ColorHash, BootstrapDialog, ics, JsDiff, firebase, firebaseui, gtag */
-/* global CourseManager, CourseSelect, CourseButtonList, CourseExamInfo, CourseCalendar, CourseFeedback */
+/* global CourseManager, CourseSelect, CourseButtonList, CourseExamInfo, CourseCalendar, CourseFeedback, PersonalArea, RoleManager */
 /* global courses_from_rishum, availableSemesters, currentSemester, scheduleSharingUserId */
 
 (function () {
@@ -10,17 +10,25 @@
     var firestoreDb = null;
     var firebaseStorage = null;
     var viewingSharedSchedule = false;
+    var viewingFriendUid = null;
+    var viewingFriendName = null;
     var previewingFromSelectControl = null;
     var stopScheduleWatching = null;
-    var currentSavedSession = null, savedSessionForUndo = null, savedSessionForRedo = null;
+    var stopCourseStudentCountsWatching = null;
+    var lastSemesterDocsSnapshot = null;
+    var currentSavedSession = {}, savedSessionForUndo = null, savedSessionForRedo = null;
+    var ownSavedSession = null;
     var metadataDiff = {};
 
     // UI components.
     var loginDialog = null;
+    var firebaseUI = null;
+    var firebaseUIConfig = null;
     var courseSelect = null;
     var courseButtonList = null;
     var courseExamInfo = null;
     var courseCalendar = null;
+    var personalArea = null;
 
     if (!crawlersInfo()) {
         cheeseforkInit();
@@ -45,16 +53,22 @@
             courseSelect = new CourseSelect($('#course-select'), {
                 courseManager: courseManager,
                 onItemAdd: function (course) {
-                    if (!courseButtonList.isCourseInList(course)) {
-                        courseButtonList.addCourse(course);
-                        courseCalendar.addCourse(course);
-                        selectedCourseSave(course);
-                        updateGeneralInfoLine();
-                        courseExamInfo.renderCourses(courseButtonList.getCourseNumbers(true));
-                        // Can't apply filter inside onItemAdd since it changes the select contents.
-                        setTimeout(function () {
-                            courseSelect.filterApply();
-                        }, 0);
+                    try {
+                        if (!courseButtonList.isCourseInList(course)) {
+                            courseButtonList.addCourse(course);
+                            courseCalendar.addCourse(course);
+                            selectedCourseSave(course);
+                            updateGeneralInfoLine();
+                            courseExamInfo.renderCourses(courseButtonList.getCourseNumbers(true));
+                            // Can't apply filter inside onItemAdd since it changes the select contents.
+                            setTimeout(function () {
+                                if (courseSelect && typeof courseSelect.filterApply === 'function') {
+                                    courseSelect.filterApply();
+                                }
+                            }, 0);
+                        }
+                    } catch (err) {
+                        console.error('Error adding course:', err);
                     }
                 },
                 onDropdownItemActivate: function (course) {
@@ -124,7 +138,22 @@
                 courseExamInfo.renderCourses(courseButtonList.getCourseNumbers(true));
                 courseSelect.filterApply();
             },
-            onReorder: coursesOrderSave
+            onReorder: coursesOrderSave,
+            onToggleAvailableSlots: function (show) {
+                courseCalendar.setShowAvailableSlots(show);
+            },
+            onAvailableSlotsHoverIn: function () {
+                if (previewingFromSelectControl) {
+                    courseCalendar.unpreviewCourse(previewingFromSelectControl);
+                }
+                courseCalendar.previewAvailableSlots();
+            },
+            onAvailableSlotsHoverOut: function () {
+                courseCalendar.unpreviewAvailableSlots();
+                if (previewingFromSelectControl) {
+                    courseCalendar.previewCourse(previewingFromSelectControl);
+                }
+            }
         });
 
         courseExamInfo = new CourseExamInfo($('#course-exam-info'), {
@@ -176,10 +205,18 @@
                 courseButtonList.setLessonTypesHidden(course, lessonTypesHidden);
             },
             onLessonSelected: function (course, lessonNumber, lessonType) {
-                selectedLessonSave(course, lessonNumber, lessonType);
+                try {
+                    selectedLessonSave(course, lessonNumber, lessonType);
+                } catch (err) {
+                    console.error('Error in onLessonSelected:', err);
+                }
             },
             onLessonUnselected: function (course, lessonNumber, lessonType) {
-                selectedLessonUnsave(course, lessonNumber, lessonType);
+                try {
+                    selectedLessonUnsave(course, lessonNumber, lessonType);
+                } catch (err) {
+                    console.error('Error in onLessonUnselected:', err);
+                }
             },
             onCustomEventAdded: function (eventId, eventData) {
                 customEventSave(eventId, eventData);
@@ -189,6 +226,12 @@
             },
             onCustomEventRemoved: function (eventId) {
                 customEventUnsave(eventId);
+            },
+            onAvailableSlotHoverIn: function () {
+                courseButtonList.setAvailableSlotsHovered();
+            },
+            onAvailableSlotHoverOut: function () {
+                courseButtonList.removeAvailableSlotsHovered();
             }
         });
 
@@ -201,6 +244,12 @@
 
         if (viewingSharedSchedule) {
             firebaseInit();
+            firebase.auth().onAuthStateChanged(function (user) {
+                if (user && personalArea) {
+                    personalArea.onUserSignedIn(user);
+                }
+                recomputeCourseStudentCounts();
+            });
             watchSharedSchedule(function () {
                 $('#page-loader').hide();
             });
@@ -654,6 +703,8 @@
 
                 gtag('event', 'navbar-login');
 
+                resetFirebaseAuthUI();
+
                 if (loginDialog) {
                     loginDialog.open();
                     return;
@@ -670,6 +721,18 @@
                     }],
                     autodestroy: false
                 });
+            });
+
+            $('#top-navbar-personal-area').click(function (event) {
+                event.preventDefault();
+
+                gtag('event', 'navbar-personal-area');
+
+                $(this).find('[data-toggle="tooltip"]').tooltip('hide');
+
+                if (personalArea) {
+                    personalArea.openDialog();
+                }
             });
 
             $('#top-navbar-logout').click(function (event) {
@@ -909,6 +972,33 @@
                     }
                 });
         });
+
+        $('#top-navbar-home').click(function (event) {
+            if (viewingFriendUid) {
+                event.preventDefault();
+                returnToOwnSchedule();
+            }
+        });
+
+        $('#friend-schedule-banner-return-btn').click(function (event) {
+            event.preventDefault();
+            returnToOwnSchedule();
+        });
+
+        $('.navbar-brand').click(function (event) {
+            if (viewingFriendUid) {
+                event.preventDefault();
+                returnToOwnSchedule();
+            }
+        });
+
+        window.addEventListener('popstate', function (event) {
+            if (event.state && event.state.viewingFriend) {
+                watchFriendSchedule(event.state.viewingFriend, event.state.friendName, true);
+            } else if (viewingFriendUid) {
+                returnToOwnSchedule(true);
+            }
+        });
     }
 
     function firebaseInit() {
@@ -925,11 +1015,435 @@
         firestoreDb = firebase.firestore();
 
         firebaseStorage = firebase.app().storage('gs://files.cheesefork.cf');
+
+        personalArea = new PersonalArea({
+            firestoreDb: firestoreDb,
+            onBeforeAccountDelete: function () {
+                if (typeof stopScheduleWatching === 'function') {
+                    stopScheduleWatching();
+                    stopScheduleWatching = null;
+                }
+                if (stopCourseStudentCountsWatching) {
+                    stopCourseStudentCountsWatching();
+                }
+            },
+            onUsernameChanged: function (username) {
+                var tooltipText = 'מחובר בתור: ' + firestoreDisplayNameDecode(username);
+                $('#top-navbar-personal-area').find('a').attr('data-original-title', tooltipText);
+                $('#top-navbar-logout').find('a').attr('data-original-title', tooltipText);
+                var semDoc = firestoreAuthenticatedUserDoc();
+                if (semDoc) {
+                    semDoc.set({ displayName: username }, { merge: true });
+                }
+            },
+            onIncomingRequestsCountChanged: function (count) {
+                var badge = $('#top-navbar-personal-area .unread-count-badge');
+                if ( count > 0) {
+                    badge.text(count).removeClass('d-none');
+                } else {
+                    badge.addClass('d-none');
+                }
+            },
+            onFriendsChanged: function () {
+                recomputeCourseStudentCounts();
+            },
+            onLevelChanged: function (level) {
+                var isAdmin = (level === 1);
+                if (isAdmin) {
+                    $('#top-navbar-admin').removeClass('d-none');
+                } else {
+                    $('#top-navbar-admin').addClass('d-none');
+                }
+            }
+        });
+
+        window.personalArea = personalArea;
+
+        watchCourseStudentCounts();
+    }
+
+    function stringHexEncode(str) {
+        var result = '';
+        for (var i = 0; i < str.length; i++) {
+            var hex = str.charCodeAt(i).toString(16);
+            result += ('000' + hex).slice(-4);
+        }
+        return result;
+    }
+
+    function getLessonTypeForCourse(courseNumber, lesson) {
+        if (/^(394[89]\d\d|03940[89]\d\d)$/.test(courseNumber)) {
+            return 'sport';
+        }
+        return stringHexEncode(lesson['סוג'] || '');
+    }
+
+    function timeStrToMinutes(str) {
+        var parts = (str || '').split(':');
+        return parseInt(parts[0], 10) * 60 + parseInt(parts[1] || '0', 10);
+    }
+
+    function getBusyIntervalsFromSession(session) {
+        if (!session) {
+            return null;
+        }
+        var semesterCoursesKey = currentSemester + '_courses';
+        var semesterCustomEventsKey = currentSemester + '_custom_events';
+        var courses = session[semesterCoursesKey];
+        var customEvents = session[semesterCustomEventsKey] || {};
+        var hasCourses = Array.isArray(courses) && courses.length > 0;
+        var hasCustomEvents = customEvents && typeof customEvents === 'object' && Object.keys(customEvents).length > 0;
+        if (!hasCourses && !hasCustomEvents) {
+            return null;
+        }
+
+        var dayMapping = {
+            'ראשון': 1,
+            'שני': 2,
+            'שלישי': 3,
+            'רביעי': 4,
+            'חמישי': 5,
+            'שישי': 6,
+            'א': 1,
+            'ב': 2,
+            'ג': 3,
+            'ד': 4,
+            'ה': 5,
+            'ו': 6
+        };
+
+        var busyByDay = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
+
+        if (hasCourses) {
+            courses.forEach(function (course) {
+                if (!courseManager.doesExist(course)) {
+                    return;
+                }
+                var courseKey = currentSemester + '_' + course;
+                var courseSelections = session[courseKey] || {};
+                var schedule = courseManager.getSchedule(course) || [];
+                var lessonsAdded = {};
+
+                for (var i = 0; i < schedule.length; i++) {
+                    var lesson = schedule[i];
+                    if (lessonsAdded[lesson['מס.']] && lessonsAdded[lesson['מס.']] !== lesson['קבוצה']) {
+                        continue;
+                    }
+                    lessonsAdded[lesson['מס.']] = lesson['קבוצה'];
+
+                    var lessonType = getLessonTypeForCourse(course, lesson);
+                    var selectedNum = courseSelections[lessonType];
+                    if (selectedNum !== undefined && selectedNum !== null && selectedNum !== '-' &&
+                        String(lesson['מס.']) === String(selectedNum)) {
+                        var dayNum = dayMapping[lesson['יום']];
+                        var parsedTime = lesson['שעה'] ? courseManager.parseLessonTime(lesson['שעה']) : null;
+                        if (dayNum && parsedTime && busyByDay[dayNum]) {
+                            var startMin = timeStrToMinutes(parsedTime.start);
+                            var endMin = (parsedTime.end === '00:00') ? (24 * 60) : timeStrToMinutes(parsedTime.end);
+                            var general = courseManager.getGeneralInfo(course);
+                            var courseName = (general && general['שם מקצוע']) ? general['שם מקצוע'] : course;
+                            var lessonTypeAndNum = courseManager.getLessonTypeAndNumber(lesson);
+                            var eventLabel = courseName + (lessonTypeAndNum ? ' (' + lessonTypeAndNum + ')' : '');
+                            busyByDay[dayNum].push({ start: startMin, end: endMin, label: eventLabel });
+                        }
+                    }
+                }
+            });
+        }
+
+        if (hasCustomEvents) {
+            Object.keys(customEvents).forEach(function (eventId) {
+                var ev = customEvents[eventId];
+                if (ev && ev.start && ev.end) {
+                    var startMatch = /^2017-01-0([1-7])T(\d\d):(\d\d)/.exec(ev.start);
+                    var endMatch = /^2017-01-0([1-7])T(\d\d):(\d\d)/.exec(ev.end);
+                    if (startMatch && endMatch) {
+                        var startDay = parseInt(startMatch[1], 10);
+                        var endDay = parseInt(endMatch[1], 10);
+                        var cStartMin = parseInt(startMatch[2], 10) * 60 + parseInt(startMatch[3], 10);
+                        var cEndMin = (endDay > startDay) ? (24 * 60) : (parseInt(endMatch[2], 10) * 60 + parseInt(endMatch[3], 10));
+                        if (busyByDay[startDay]) {
+                            var customLabel = (ev.title || 'אירוע מותאם אישית').replace(/\n/g, ', ').trim();
+                            busyByDay[startDay].push({ start: cStartMin, end: cEndMin, label: customLabel });
+                        }
+                    }
+                }
+            });
+        }
+
+        return busyByDay;
+    }
+
+    function recomputeCourseStudentCounts() {
+        if (!courseButtonList) {
+            return;
+        }
+
+        var currentUserUid = (typeof firebase !== 'undefined' && firebase.auth().currentUser) ? firebase.auth().currentUser.uid : null;
+        var excludedUid = viewingFriendUid || scheduleSharingUserId || currentUserUid;
+        var semesterCoursesKey = currentSemester + '_courses';
+        var studentCountsMap = {};
+        var seenUserCourse = {};
+
+        var friendsList = (personalArea && personalArea.userDocData && Array.isArray(personalArea.userDocData.friends)) ?
+            personalArea.userDocData.friends : [];
+        var friendsMap = {};
+        friendsList.forEach(function (fUid) {
+            if (fUid) {
+                friendsMap[fUid] = true;
+            }
+        });
+
+        var courseFriendMap = {};
+        var eventFriendsMap = {};
+        var myFirestoreScheduleData = null;
+
+        if (lastSemesterDocsSnapshot) {
+            lastSemesterDocsSnapshot.forEach(function (doc) {
+                if (doc.id !== currentSemester) {
+                    return;
+                }
+                var userDocRef = doc.ref.parent && doc.ref.parent.parent;
+                var uid = userDocRef ? userDocRef.id : null;
+                if (uid && currentUserUid && uid === currentUserUid) {
+                    myFirestoreScheduleData = doc.data() || {};
+                }
+                if (!uid || uid === excludedUid) {
+                    return;
+                }
+                var data = doc.data() || {};
+                var courses = data[semesterCoursesKey];
+                if (Array.isArray(courses)) {
+                    courses.forEach(function (course) {
+                        var key = uid + '_' + course;
+                        if (!seenUserCourse[key]) {
+                            seenUserCourse[key] = true;
+                            studentCountsMap[course] = (studentCountsMap[course] || 0) + 1;
+                        }
+                    });
+                }
+
+                // If this user is a friend of the logged-in user
+                if (friendsMap[uid]) {
+                    var friendName = (personalArea && personalArea.getFriendDisplayName ? personalArea.getFriendDisplayName(uid) : null) ||
+                        data.displayName ||
+                        'חבר';
+                    var profile = (personalArea && personalArea.getProfileInfo ? personalArea.getProfileInfo(uid) : null) || {};
+                    var friendLevel = (typeof profile.level === 'number') ? profile.level : (typeof data.level === 'number' ? data.level : (data.role === 'admin' ? 1 : 0));
+                    var isFriendAdmin = (typeof RoleManager !== 'undefined')
+                        ? RoleManager.isAdmin(friendLevel)
+                        : Boolean(profile.isAdmin || friendLevel === 1 || data.role === 'admin' || data.role === 'Administrator');
+
+                    // 1. Record friend for all events/lessons they take in any course (for selected, unselected, and previewed options)
+                    var friendCourses = data[semesterCoursesKey];
+                    if (Array.isArray(friendCourses)) {
+                        friendCourses.forEach(function (course) {
+                            var courseKey = currentSemester + '_' + course;
+                            var friendCourseSelections = $.extend(true, {}, data[courseKey] || {});
+
+                            // Also check for flat keys with dot notation (e.g. "202601_00140003.הרצאה")
+                            // in case they were written by previous versions.
+                            // Nested map entries are newer and take precedence over legacy flat keys.
+                            var prefix = courseKey + '.';
+                            Object.keys(data).forEach(function (key) {
+                                if (key.indexOf(prefix) === 0) {
+                                    var lessonType = key.slice(prefix.length);
+                                    if (friendCourseSelections[lessonType] === undefined &&
+                                        data[key] !== undefined && data[key] !== null && typeof data[key] !== 'object') {
+                                        friendCourseSelections[lessonType] = data[key];
+                                    }
+                                }
+                            });
+
+                            if (friendCourseSelections && typeof friendCourseSelections === 'object') {
+                                Object.keys(friendCourseSelections).forEach(function (lessonType) {
+                                    var friendLessonNum = friendCourseSelections[lessonType];
+                                    if (friendLessonNum !== undefined && friendLessonNum !== null && friendLessonNum !== '-') {
+                                        var eventKey = course + '.' + lessonType + '.' + friendLessonNum;
+                                        if (!eventFriendsMap[eventKey]) {
+                                            eventFriendsMap[eventKey] = { count: 0, names: [], friends: [] };
+                                        }
+                                        eventFriendsMap[eventKey].count++;
+                                        eventFriendsMap[eventKey].names.push(friendName);
+                                        eventFriendsMap[eventKey].friends.push({
+                                            uid: uid,
+                                            username: friendName,
+                                            email: profile.email || '',
+                                            level: friendLevel,
+                                            role: profile.role || data.role,
+                                            isAdmin: isFriendAdmin
+                                        });
+                                    }
+                                });
+                            }
+                        });
+                    }
+
+                    // 2. Track friends attending each course (for course button badge)
+                    if (Array.isArray(friendCourses)) {
+                        friendCourses.forEach(function (course) {
+                            if (!courseFriendMap[course]) {
+                                courseFriendMap[course] = {};
+                            }
+
+                            courseFriendMap[course][uid] = {
+                                uid: uid,
+                                username: friendName,
+                                email: profile.email || '',
+                                level: friendLevel,
+                                role: profile.role || data.role,
+                                isAdmin: isFriendAdmin
+                            };
+                        });
+                    }
+
+                    // 3. Track friends sharing each available 1-hour slot (Sunday-Thursday, 08:30-18:30)
+                    var friendSession = savedSessionFromFirestoreData(data);
+                    var friendBusyByDay = getBusyIntervalsFromSession(friendSession);
+                    if (friendBusyByDay) {
+                        for (var dayNum = 1; dayNum <= 5; dayNum++) {
+                            var dayBusy = friendBusyByDay[dayNum] || [];
+                            for (var hour = 8; hour < 18; hour++) {
+                                var slotStartMin = hour * 60 + 30;
+                                var slotEndMin = (hour + 1) * 60 + 30;
+                                var startStr = ('0' + hour).slice(-2) + ':30';
+                                var endStr = ('0' + (hour + 1)).slice(-2) + ':30';
+                                var slotKey = 'available_slot.' + dayNum + '.' + startStr + '-' + endStr;
+                                if (!eventFriendsMap[slotKey]) {
+                                    eventFriendsMap[slotKey] = { count: 0, names: [], friends: [], busyFriends: [] };
+                                }
+                                var matchingBusy = dayBusy.filter(function (interval) {
+                                    return interval.start < slotEndMin && interval.end > slotStartMin;
+                                });
+                                if (matchingBusy.length === 0) {
+                                    eventFriendsMap[slotKey].count++;
+                                    eventFriendsMap[slotKey].names.push(friendName);
+                                    eventFriendsMap[slotKey].friends.push({
+                                        uid: uid,
+                                        username: friendName,
+                                        email: profile.email || '',
+                                        level: friendLevel,
+                                        role: profile.role || data.role,
+                                        isAdmin: isFriendAdmin
+                                    });
+                                } else {
+                                    var attendingEvents = [];
+                                    matchingBusy.forEach(function (interval) {
+                                        if (interval.label && attendingEvents.indexOf(interval.label) === -1) {
+                                            attendingEvents.push(interval.label);
+                                        }
+                                    });
+                                    eventFriendsMap[slotKey].busyFriends.push({
+                                        uid: uid,
+                                        username: friendName,
+                                        email: profile.email || '',
+                                        level: friendLevel,
+                                        role: profile.role || data.role,
+                                        isAdmin: isFriendAdmin,
+                                        attendingEvents: attendingEvents
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        if (viewingFriendUid || viewingSharedSchedule) {
+            var myScheduleData = myFirestoreScheduleData ? savedSessionFromFirestoreData(myFirestoreScheduleData) : (ownSavedSession || (!currentUserUid ? savedSessionFromLocalStorage() : null));
+            if (myScheduleData) {
+                var myCourses = myScheduleData[semesterCoursesKey];
+                if (Array.isArray(myCourses)) {
+                    myCourses.forEach(function (course) {
+                        var courseKey = currentSemester + '_' + course;
+                        var myCourseSelections = myScheduleData[courseKey];
+                        if (myCourseSelections && typeof myCourseSelections === 'object') {
+                            Object.keys(myCourseSelections).forEach(function (lessonType) {
+                                var myLessonNum = myCourseSelections[lessonType];
+                                if (myLessonNum !== undefined && myLessonNum !== null && myLessonNum !== '-') {
+                                    var eventKey = course + '.' + lessonType + '.' + myLessonNum;
+                                    if (!eventFriendsMap[eventKey]) {
+                                        eventFriendsMap[eventKey] = { count: 0, names: [], friends: [] };
+                                    }
+                                    eventFriendsMap[eventKey].sharedWithMe = true;
+                                }
+                            });
+                        }
+                    });
+                }
+
+                var myBusyByDay = getBusyIntervalsFromSession(myScheduleData);
+                if (myBusyByDay) {
+                    for (var myDayNum = 1; myDayNum <= 5; myDayNum++) {
+                        var myDayBusy = myBusyByDay[myDayNum] || [];
+                        for (var myHour = 8; myHour < 18; myHour++) {
+                            var mySlotStartMin = myHour * 60 + 30;
+                            var mySlotEndMin = (myHour + 1) * 60 + 30;
+                            var amIBusyInSlot = myDayBusy.some(function (interval) {
+                                return interval.start < mySlotEndMin && interval.end > mySlotStartMin;
+                            });
+                            if (!amIBusyInSlot) {
+                                var myStartStr = ('0' + myHour).slice(-2) + ':30';
+                                var myEndStr = ('0' + (myHour + 1)).slice(-2) + ':30';
+                                var mySlotKey = 'available_slot.' + myDayNum + '.' + myStartStr + '-' + myEndStr;
+                                if (!eventFriendsMap[mySlotKey]) {
+                                    eventFriendsMap[mySlotKey] = { count: 0, names: [], friends: [], busyFriends: [] };
+                                }
+                                eventFriendsMap[mySlotKey].sharedWithMe = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        var courseFriendCounts = {};
+        Object.keys(courseFriendMap).forEach(function (course) {
+            var friendObj = courseFriendMap[course];
+            var uids = Object.keys(friendObj);
+            var names = [];
+            var friendsList = [];
+            uids.forEach(function (fUid) {
+                names.push(friendObj[fUid].username);
+                friendsList.push(friendObj[fUid]);
+            });
+            courseFriendCounts[course] = {
+                count: uids.length,
+                names: names,
+                friends: friendsList
+            };
+        });
+
+        courseButtonList.setCourseStudentCounts(studentCountsMap);
+        courseButtonList.setCourseFriendCounts(courseFriendCounts);
+        if (courseCalendar && courseCalendar.setEventFriendCounts) {
+            courseCalendar.setEventFriendCounts(eventFriendsMap);
+        }
+    }
+
+    function watchCourseStudentCounts() {
+        if (!firestoreDb) {
+            return;
+        }
+        if (stopCourseStudentCountsWatching) {
+            stopCourseStudentCountsWatching();
+        }
+        stopCourseStudentCountsWatching = firestoreDb.collectionGroup('semesters').onSnapshot(function (snapshot) {
+            lastSemesterDocsSnapshot = snapshot;
+            recomputeCourseStudentCounts();
+        }, function () {});
+    }
+
+    function resetFirebaseAuthUI() {
+        if (firebaseUI && firebaseUIConfig) {
+            firebaseUI.start('#firebaseui-auth-container', firebaseUIConfig);
+        }
     }
 
     function firebaseAuthUIInit(onInitialized) {
         // FirebaseUI config.
-        var uiConfig = {
+        firebaseUIConfig = {
             // Opens IDP Providers sign-in flow in a popup.
             signInFlow: 'popup',
             signInOptions: [
@@ -951,13 +1465,16 @@
             callbacks: {
                 // Called when the user has been successfully signed in.
                 signInSuccessWithAuthResult: function (authResult) {
-                    if (authResult.user) {
-                        loginDialog.close();
+                    if (authResult.user && loginDialog) {
+                        try {
+                            loginDialog.close();
+                        } catch (e) {}
                     }
                     // Do not redirect.
                     return false;
                 }
             },
+            signInSuccessUrl: window.location.href,
             // Terms of service url.
             //tosUrl: 'https://policies.google.com/terms',
             // Privacy policy url.
@@ -967,7 +1484,7 @@
         };
 
         // Initialize the FirebaseUI Widget using Firebase.
-        var firebaseUI = new firebaseui.auth.AuthUI(firebase.auth());
+        firebaseUI = new firebaseui.auth.AuthUI(firebase.auth());
 
         var authInitialized = false;
 
@@ -981,31 +1498,63 @@
             } else if (user) {
                 // Slow reload.
                 $('#page-loader').show();
-                stopScheduleWatching();
+                if (typeof stopScheduleWatching === 'function') {
+                    stopScheduleWatching();
+                    stopScheduleWatching = null;
+                }
                 resetSchedule();
                 watchSavedSchedule(function () {
                     $('#page-loader').hide();
                 });
             } else {
                 // Fast reload.
-                stopScheduleWatching();
+                if (typeof stopScheduleWatching === 'function') {
+                    stopScheduleWatching();
+                    stopScheduleWatching = null;
+                }
                 resetSchedule();
                 watchSavedSchedule(function () {});
             }
         });
 
         function handleSignedInUser(user) {
+            var defaultName = (user.email ? user.email.split('@')[0] : null) || user.displayName || user.email || 'משתמש לא מזוהה';
+            var tooltipText = 'מחובר בתור: ' + firestoreDisplayNameDecode(defaultName);
             $('#top-navbar-login').addClass('d-none');
+            $('#top-navbar-personal-area').removeClass('d-none')
+                .find('a').attr('data-original-title', tooltipText);
             $('#top-navbar-logout').removeClass('d-none')
-                .find('a').attr('data-original-title', 'מחובר בתור: ' + firestoreDisplayNameDecode(user.displayName || user.email || 'משתמש לא מזוהה'));
+                .find('a').attr('data-original-title', tooltipText);
             $('#top-navbar-share').find('a').removeClass('disabled').tooltip('disable');
+            if (personalArea) {
+                personalArea.onUserSignedIn(user);
+            }
+            if (personalArea && window.location.search && window.location.search.indexOf('tab=friends') !== -1) {
+                setTimeout(function () {
+                    personalArea.openDialog();
+                }, 300);
+                if (window.history && window.history.replaceState) {
+                    var cleanSearch = window.location.search.replace(/([?&])tab=friends(&|$)/, function (match, p1, p2) {
+                        return p2 === '&' ? p1 : '';
+                    });
+                    var cleanUrl = window.location.pathname + (cleanSearch && cleanSearch !== '?' ? cleanSearch : '');
+                    window.history.replaceState(null, '', cleanUrl || '/');
+                }
+            }
+            recomputeCourseStudentCounts();
         }
 
         function handleSignedOutUser() {
+            if (personalArea) {
+                personalArea.stopWatching();
+            }
+            recomputeCourseStudentCounts();
+            $('#top-navbar-personal-area').addClass('d-none');
+            $('#top-navbar-admin').addClass('d-none');
             $('#top-navbar-logout').addClass('d-none');
             $('#top-navbar-login').removeClass('d-none');
             $('#top-navbar-share').find('a').addClass('disabled').tooltip('enable');
-            firebaseUI.start('#firebaseui-auth-container', uiConfig);
+            firebaseUI.start('#firebaseui-auth-container', firebaseUIConfig);
         }
     }
 
@@ -1092,32 +1641,36 @@
         var semesterCoursesKey = currentSemester + '_courses';
         var courseKey = currentSemester + '_' + course;
 
+        currentSavedSession = currentSavedSession || {};
+        currentSavedSession[semesterCoursesKey] = currentSavedSession[semesterCoursesKey] || [];
+
         // Keep all of the items from currentSavedSession[semesterCoursesKey], even if there
         // are numbers of courses which don't exist anymore. Use the button list for the order.
         var courseNumbers = courseButtonList.getCourseNumbers(true);
         currentSavedSession[semesterCoursesKey] = courseNumbers.concat(
             $(currentSavedSession[semesterCoursesKey]).not(courseNumbers).get());
-        currentSavedSession[courseKey] = {};
+        currentSavedSession[courseKey] = currentSavedSession[courseKey] || {};
 
         var doc = firestoreAuthenticatedUserDoc();
         if (doc) {
             var input = {};
             input[semesterCoursesKey] = currentSavedSession[semesterCoursesKey];
-            input[courseKey] = {};
+            input[courseKey] = currentSavedSession[courseKey];
             if (metadataUpdate) {
                 input[metadataCourseKey] = courseData;
             }
-            doc.update(input);
-        } else {
-            try {
-                localStorage.setItem(semesterCoursesKey, JSON.stringify(currentSavedSession[semesterCoursesKey]));
-                localStorage.removeItem(courseKey);
-                if (metadataUpdate) {
-                    localStorage.setItem(metadataCourseKey, JSON.stringify(courseData));
-                }
-            } catch (e) {
-                // localStorage is not available in IE/Edge when running from a local file.
+            doc.set(input, { merge: true }).catch(function (err) {
+                console.warn('Firestore selectedCourseSave failed:', err);
+            });
+        }
+        try {
+            localStorage.setItem(semesterCoursesKey, JSON.stringify(currentSavedSession[semesterCoursesKey]));
+            localStorage.setItem(courseKey, JSON.stringify(currentSavedSession[courseKey]));
+            if (metadataUpdate) {
+                localStorage.setItem(metadataCourseKey, JSON.stringify(courseData));
             }
+        } catch (e) {
+            // localStorage is not available in IE/Edge when running from a local file.
         }
 
         onSavedSessionChange();
@@ -1127,6 +1680,8 @@
         // Save only the course order when reordering via drag-and-drop
         var semesterCoursesKey = currentSemester + '_courses';
         var courseNumbers = courseButtonList.getCourseNumbers(true);
+        currentSavedSession = currentSavedSession || {};
+        currentSavedSession[semesterCoursesKey] = currentSavedSession[semesterCoursesKey] || [];
         currentSavedSession[semesterCoursesKey] = courseNumbers.concat(
             $(currentSavedSession[semesterCoursesKey]).not(courseNumbers).get());
 
@@ -1134,13 +1689,14 @@
         if (doc) {
             var input = {};
             input[semesterCoursesKey] = currentSavedSession[semesterCoursesKey];
-            doc.update(input);
-        } else {
-            try {
-                localStorage.setItem(semesterCoursesKey, JSON.stringify(currentSavedSession[semesterCoursesKey]));
-            } catch (e) {
-                // localStorage is not available in IE/Edge when running from a local file.
-            }
+            doc.set(input, { merge: true }).catch(function (err) {
+                console.warn('Firestore coursesOrderSave failed:', err);
+            });
+        }
+        try {
+            localStorage.setItem(semesterCoursesKey, JSON.stringify(currentSavedSession[semesterCoursesKey]));
+        } catch (e) {
+            // localStorage is not available in IE/Edge when running from a local file.
         }
 
         onSavedSessionChange();
@@ -1152,7 +1708,9 @@
         var semesterCoursesKey = currentSemester + '_courses';
         var courseKey = currentSemester + '_' + course;
 
-        currentSavedSession[semesterCoursesKey] = currentSavedSession[semesterCoursesKey].filter(function (item) {
+        currentSavedSession = currentSavedSession || {};
+        var oldCourseSelections = currentSavedSession[courseKey] || {};
+        currentSavedSession[semesterCoursesKey] = (currentSavedSession[semesterCoursesKey] || []).filter(function (item) {
             return item !== course;
         });
         delete currentSavedSession[courseKey];
@@ -1163,15 +1721,19 @@
             input[semesterCoursesKey] = firebase.firestore.FieldValue.arrayRemove(course);
             input[courseKey] = firebase.firestore.FieldValue.delete();
             input[metadataCourseKey] = firebase.firestore.FieldValue.delete();
-            doc.update(input);
-        } else {
-            try {
-                localStorage.setItem(semesterCoursesKey, JSON.stringify(currentSavedSession[semesterCoursesKey]));
-                localStorage.removeItem(courseKey);
-                localStorage.removeItem(metadataCourseKey);
-            } catch (e) {
-                // localStorage is not available in IE/Edge when running from a local file.
-            }
+            Object.keys(oldCourseSelections).forEach(function (lessonType) {
+                input[courseKey + '.' + lessonType] = firebase.firestore.FieldValue.delete();
+            });
+            doc.set(input, { merge: true }).catch(function (err) {
+                console.warn('Firestore selectedCourseUnsave failed:', err);
+            });
+        }
+        try {
+            localStorage.setItem(semesterCoursesKey, JSON.stringify(currentSavedSession[semesterCoursesKey]));
+            localStorage.removeItem(courseKey);
+            localStorage.removeItem(metadataCourseKey);
+        } catch (e) {
+            // localStorage is not available in IE/Edge when running from a local file.
         }
 
         onSavedSessionChange();
@@ -1185,19 +1747,23 @@
     function selectedLessonSave(course, lessonNumber, lessonType) {
         var courseKey = currentSemester + '_' + course;
 
+        currentSavedSession = currentSavedSession || {};
+        currentSavedSession[courseKey] = currentSavedSession[courseKey] || {};
         currentSavedSession[courseKey][lessonType] = lessonNumber;
 
         var doc = firestoreAuthenticatedUserDoc();
         if (doc) {
             var input = {};
-            input[courseKey + '.' + lessonType] = lessonNumber;
-            doc.update(input);
-        } else {
-            try {
-                localStorage.setItem(courseKey, JSON.stringify(currentSavedSession[courseKey]));
-            } catch (e) {
-                // localStorage is not available in IE/Edge when running from a local file.
-            }
+            input[courseKey] = currentSavedSession[courseKey];
+            input[courseKey + '.' + lessonType] = firebase.firestore.FieldValue.delete();
+            doc.set(input, { merge: true }).catch(function (err) {
+                console.warn('Firestore selectedLessonSave failed:', err);
+            });
+        }
+        try {
+            localStorage.setItem(courseKey, JSON.stringify(currentSavedSession[courseKey]));
+        } catch (e) {
+            // localStorage is not available in IE/Edge when running from a local file.
         }
 
         onSavedSessionChange();
@@ -1206,19 +1772,24 @@
     function selectedLessonUnsave(course, lessonNumber, lessonType) {
         var courseKey = currentSemester + '_' + course;
 
+        currentSavedSession = currentSavedSession || {};
+        currentSavedSession[courseKey] = currentSavedSession[courseKey] || {};
         delete currentSavedSession[courseKey][lessonType];
 
         var doc = firestoreAuthenticatedUserDoc();
         if (doc) {
-            var input = {};
-            input[courseKey + '.' + lessonType] = firebase.firestore.FieldValue.delete();
-            doc.update(input);
-        } else {
-            try {
-                localStorage.setItem(courseKey, JSON.stringify(currentSavedSession[courseKey]));
-            } catch (e) {
-                // localStorage is not available in IE/Edge when running from a local file.
-            }
+            var setInput = {};
+            setInput[courseKey] = $.extend({}, currentSavedSession[courseKey]);
+            setInput[courseKey][lessonType] = firebase.firestore.FieldValue.delete();
+            setInput[courseKey + '.' + lessonType] = firebase.firestore.FieldValue.delete();
+            doc.set(setInput, { merge: true }).catch(function (err) {
+                console.warn('Firestore selectedLessonUnsave failed:', err);
+            });
+        }
+        try {
+            localStorage.setItem(courseKey, JSON.stringify(currentSavedSession[courseKey]));
+        } catch (e) {
+            // localStorage is not available in IE/Edge when running from a local file.
         }
 
         onSavedSessionChange();
@@ -1227,19 +1798,23 @@
     function customEventSave(eventId, eventData) {
         var semesterCustomEventsKey = currentSemester + '_custom_events';
 
+        currentSavedSession = currentSavedSession || {};
+        currentSavedSession[semesterCustomEventsKey] = currentSavedSession[semesterCustomEventsKey] || {};
         currentSavedSession[semesterCustomEventsKey][eventId] = eventData;
 
         var doc = firestoreAuthenticatedUserDoc();
         if (doc) {
             var input = {};
-            input[semesterCustomEventsKey + '.' + eventId] = eventData;
-            doc.update(input);
-        } else {
-            try {
-                localStorage.setItem(semesterCustomEventsKey, JSON.stringify(currentSavedSession[semesterCustomEventsKey]));
-            } catch (e) {
-                // localStorage is not available in IE/Edge when running from a local file.
-            }
+            input[semesterCustomEventsKey] = currentSavedSession[semesterCustomEventsKey];
+            input[semesterCustomEventsKey + '.' + eventId] = firebase.firestore.FieldValue.delete();
+            doc.set(input, { merge: true }).catch(function (err) {
+                console.warn('Firestore customEventSave failed:', err);
+            });
+        }
+        try {
+            localStorage.setItem(semesterCustomEventsKey, JSON.stringify(currentSavedSession[semesterCustomEventsKey]));
+        } catch (e) {
+            // localStorage is not available in IE/Edge when running from a local file.
         }
 
         onSavedSessionChange();
@@ -1248,19 +1823,24 @@
     function customEventUnsave(eventId) {
         var semesterCustomEventsKey = currentSemester + '_custom_events';
 
+        currentSavedSession = currentSavedSession || {};
+        currentSavedSession[semesterCustomEventsKey] = currentSavedSession[semesterCustomEventsKey] || {};
         delete currentSavedSession[semesterCustomEventsKey][eventId];
 
         var doc = firestoreAuthenticatedUserDoc();
         if (doc) {
-            var input = {};
-            input[semesterCustomEventsKey + '.' + eventId] = firebase.firestore.FieldValue.delete();
-            doc.update(input);
-        } else {
-            try {
-                localStorage.setItem(semesterCustomEventsKey, JSON.stringify(currentSavedSession[semesterCustomEventsKey]));
-            } catch (e) {
-                // localStorage is not available in IE/Edge when running from a local file.
-            }
+            var setInput = {};
+            setInput[semesterCustomEventsKey] = $.extend({}, currentSavedSession[semesterCustomEventsKey]);
+            setInput[semesterCustomEventsKey][eventId] = firebase.firestore.FieldValue.delete();
+            setInput[semesterCustomEventsKey + '.' + eventId] = firebase.firestore.FieldValue.delete();
+            doc.set(setInput, { merge: true }).catch(function (err) {
+                console.warn('Firestore customEventUnsave failed:', err);
+            });
+        }
+        try {
+            localStorage.setItem(semesterCustomEventsKey, JSON.stringify(currentSavedSession[semesterCustomEventsKey]));
+        } catch (e) {
+            // localStorage is not available in IE/Edge when running from a local file.
         }
 
         onSavedSessionChange();
@@ -1270,17 +1850,39 @@
         var firstDataLoaded = false;
 
         var doc = firestoreUserDoc(scheduleSharingUserId);
-        doc.onSnapshot(function (result) {
+        stopScheduleWatching = doc.onSnapshot(function (result) {
             var session = result.exists ? savedSessionFromFirestoreData(result.data()) : {};
             setScheduleFromSavedSession(session, !firstDataLoaded);
 
             if (result.exists && result.data().displayName) {
                 var displayName = firestoreDisplayNameDecode(result.data().displayName);
-                $('#sharing-user-name').text(displayName);
+                var sharingNameEl = $('#sharing-user-name');
+                sharingNameEl.text(displayName);
+                if (firestoreDb && scheduleSharingUserId) {
+                    firestoreDb.collection('users').doc(scheduleSharingUserId).get().then(function (uDoc) {
+                        if (uDoc.exists) {
+                            var uData = uDoc.data() || {};
+                            if (typeof RoleManager !== 'undefined') {
+                                RoleManager.applyRoleHover(sharingNameEl, uData);
+                            } else if (uData.level === 1 || uData.role === 'admin' || uData.role === 'Administrator') {
+                                sharingNameEl.addClass('admin-golden-gradient');
+                            } else if (uData.level === 2) {
+                                sharingNameEl.addClass('role-atmosphere-gradient');
+                            } else {
+                                sharingNameEl.removeClass('admin-golden-gradient role-atmosphere-gradient');
+                            }
+                        }
+                    }).catch(function () {});
+                }
                 $('#sharing-user-known').removeClass('d-none');
                 $('#sharing-user-unknown').addClass('d-none');
                 document.title = displayName + ' - CheeseFork - Your Cheesy Scheduler';
             } else {
+                if (typeof RoleManager !== 'undefined') {
+                    RoleManager.applyRoleHover($('#sharing-user-name'), 0);
+                } else {
+                    $('#sharing-user-name').removeClass('admin-golden-gradient');
+                }
                 $('#sharing-user-unknown').removeClass('d-none');
                 $('#sharing-user-known').addClass('d-none');
                 document.title = 'CheeseFork - Your Cheesy Scheduler';
@@ -1295,31 +1897,237 @@
         });
     }
 
+    function watchFriendSchedule(friendUid, friendName, isPopState) {
+        if (!friendUid) {
+            return;
+        }
+
+        if (typeof stopScheduleWatching === 'function') {
+            stopScheduleWatching();
+            stopScheduleWatching = null;
+        }
+
+        if (!viewingFriendUid && !viewingSharedSchedule && currentSavedSession) {
+            ownSavedSession = $.extend(true, {}, currentSavedSession);
+        }
+
+        viewingFriendUid = friendUid;
+        viewingFriendName = friendName || 'חבר';
+
+        // Set UI to readonly
+        courseButtonList.setReadonly(true);
+        courseCalendar.setReadonly(true);
+
+        // Hide edit-only controls
+        $('#course-select').closest('[data-intro]').hide();
+        $('#top-navbar-undo, #top-navbar-redo').addClass('d-none');
+        $('#top-navbar-home').removeClass('d-none');
+
+        // Show friend schedule banner
+        var bannerName = $('#friend-schedule-banner-name');
+        bannerName.text(viewingFriendName);
+        var friendProfile = (personalArea && personalArea.getProfileInfo ? personalArea.getProfileInfo(friendUid) : null) || {};
+        if (typeof RoleManager !== 'undefined') {
+            RoleManager.applyRoleHover(bannerName, friendProfile);
+        } else if (friendProfile.isAdmin || friendProfile.level === 1) {
+            bannerName.addClass('admin-golden-gradient');
+        } else if (friendProfile.level === 2) {
+            bannerName.addClass('role-atmosphere-gradient');
+        } else {
+            bannerName.removeClass('admin-golden-gradient role-atmosphere-gradient');
+        }
+        $('#friend-schedule-banner').css('display', 'flex');
+
+        document.title = viewingFriendName + ' - מערכת שעות - CheeseFork';
+
+        if (!isPopState) {
+            try {
+                history.pushState({ viewingFriend: friendUid, friendName: viewingFriendName }, '', window.location.pathname + window.location.search);
+            } catch (e) {
+                // Ignore history errors if any
+            }
+        }
+
+        $('#page-loader').show();
+
+        var firstDataLoaded = false;
+        var doc = firestoreUserDoc(friendUid);
+        stopScheduleWatching = doc.onSnapshot(function (result) {
+            var session = result.exists ? savedSessionFromFirestoreData(result.data()) : {};
+            setScheduleFromSavedSession(session, !firstDataLoaded);
+
+            if (!firstDataLoaded) {
+                $('#page-loader').hide();
+                firstDataLoaded = true;
+            }
+        }, function (error) {
+            $('#page-loader').hide();
+            BootstrapDialog.show({
+                title: 'שגיאה',
+                message: 'לא ניתן לטעון את המערכת של ' + viewingFriendName + '. ייתכן שהחבר טרם בנה מערכת לסמסטר זה.',
+                type: BootstrapDialog.TYPE_DANGER
+            });
+        });
+    }
+
+    function returnToOwnSchedule(isPopState) {
+        if (!viewingFriendUid) {
+            return;
+        }
+
+        if (typeof stopScheduleWatching === 'function') {
+            stopScheduleWatching();
+            stopScheduleWatching = null;
+        }
+
+        viewingFriendUid = null;
+        viewingFriendName = null;
+
+        // Hide friend schedule banner
+        if (typeof RoleManager !== 'undefined') {
+            RoleManager.applyRoleHover($('#friend-schedule-banner-name'), 0);
+        } else {
+            $('#friend-schedule-banner-name').removeClass('admin-golden-gradient');
+        }
+        $('#friend-schedule-banner').hide();
+
+        if (!viewingSharedSchedule) {
+            $('#top-navbar-home').addClass('d-none');
+        }
+
+        // Show edit controls
+        $('#course-select').closest('[data-intro]').show();
+        courseButtonList.setReadonly(false);
+        courseCalendar.setReadonly(false);
+
+        document.title = 'CheeseFork - Your Cheesy Scheduler';
+
+        if (!isPopState) {
+            try {
+                history.pushState(null, '', window.location.pathname + window.location.search);
+            } catch (e) {
+                // Ignore history errors
+            }
+        }
+
+        $('#page-loader').show();
+        resetSchedule();
+        watchSavedSchedule(function () {
+            $('#page-loader').hide();
+        });
+    }
+
+    window.cheeseForkViewFriendSchedule = function (friendUid, friendName) {
+        watchFriendSchedule(friendUid, friendName);
+    };
+
     function watchSavedSchedule(onLoadedFunc) {
         var doc = firestoreAuthenticatedUserDoc();
         if (doc) {
             var firstDataLoaded = false;
+            var loadSafetyTimer = setTimeout(function () {
+                if (!firstDataLoaded) {
+                    firstDataLoaded = true;
+                    if (!currentSavedSession || Object.keys(currentSavedSession).length === 0) {
+                        currentSavedSession = savedSessionFromLocalStorage() || {};
+                        setScheduleFromSavedSession(currentSavedSession, false);
+                    }
+                    onSavedSessionReset();
+                    if (typeof onLoadedFunc === 'function') {
+                        onLoadedFunc();
+                    }
+                }
+            }, 7000);
 
-            stopScheduleWatching = doc.onSnapshot(function (result) {
+            var unsub = doc.onSnapshot(function (result) {
                 if (result.metadata.hasPendingWrites) {
                     // The callback was called as a result of a local change, ignore it.
                     // https://stackoverflow.com/questions/50186413/is-firestore-onsnapshot-update-event-due-to-local-client-set
                     return;
                 }
 
+                if (!firstDataLoaded && result.metadata && result.metadata.fromCache && !result.exists) {
+                    return;
+                }
+
+                clearTimeout(loadSafetyTimer);
+
                 if (!firstDataLoaded) {
                     // Save name in server for sharing purposes.
                     // Note: Setting displayName serves two purposes, saving the
                     // name and actually creating the document for the semester
                     // if it doesn't exist yet. So set it even if it's null.
-                    doc.set({ displayName: firebase.auth().currentUser.displayName }, { merge: true });
+                    var initialDisplayName = (personalArea && personalArea.userDocData && personalArea.userDocData.username) ||
+                        (personalArea && personalArea.getCurrentUsername()) ||
+                        (firebase.auth().currentUser && firebase.auth().currentUser.email ? firebase.auth().currentUser.email.split('@')[0] : (firebase.auth().currentUser && firebase.auth().currentUser.displayName)) ||
+                        'משתמש';
+                    if (!result.exists || !result.data() || !result.data().displayName) {
+                        doc.set({ displayName: initialDisplayName }, { merge: true }).catch(function () {});
+                    }
                 }
 
-                var session = savedSessionFromFirestoreData(result.exists ? result.data() : {});
-                setScheduleFromSavedSession(session, !firstDataLoaded);
+                var rawData = (result.exists && result.data()) ? result.data() : {};
+                var session = savedSessionFromFirestoreData(rawData);
+                var semesterCoursesKey = currentSemester + '_courses';
+                var semesterCustomEventsKey = currentSemester + '_custom_events';
+
+                // Clean up any legacy flat dot-notation keys for the current semester in Firestore
+                // and migrate their values into the nested course/custom_events maps.
+                if (result.exists) {
+                    var semesterKeyPrefix = currentSemester + '_';
+                    var legacyCleanupInput = {};
+                    var hasLegacyDotKeys = false;
+                    Object.keys(rawData).forEach(function (key) {
+                        if (key.indexOf(semesterKeyPrefix) === 0 && key.indexOf('.') !== -1) {
+                            legacyCleanupInput[key] = firebase.firestore.FieldValue.delete();
+                            hasLegacyDotKeys = true;
+                        }
+                    });
+                    if (hasLegacyDotKeys) {
+                        (session[semesterCoursesKey] || []).forEach(function (course) {
+                            var courseKey = currentSemester + '_' + course;
+                            if (session[courseKey]) {
+                                legacyCleanupInput[courseKey] = session[courseKey];
+                            }
+                        });
+                        if (session[semesterCustomEventsKey]) {
+                            legacyCleanupInput[semesterCustomEventsKey] = session[semesterCustomEventsKey];
+                        }
+                        doc.set(legacyCleanupInput, { merge: true }).catch(function () {});
+                    }
+                }
+
+                // Safety guard against initial-load race conditions:
+                // Only on initial load (!firstDataLoaded), if remote snapshot has never had courses initialized
+                // or user already added courses to the UI while waiting for the first snapshot:
+                if (!firstDataLoaded && (!result.exists || !session[semesterCoursesKey] || session[semesterCoursesKey].length === 0)) {
+                    var localSession = savedSessionFromLocalStorage();
+                    var currentCoursesInUI = courseButtonList.getCourseNumbers(true);
+
+                    if (currentCoursesInUI && currentCoursesInUI.length > 0) {
+                        // User already has courses on screen (e.g. added before snapshot or from fallback), don't wipe them!
+                        session = (currentSavedSession && currentSavedSession[semesterCoursesKey] && currentSavedSession[semesterCoursesKey].length > 0) ?
+                            currentSavedSession : (localSession || session);
+                        if (session && session[semesterCoursesKey] && session[semesterCoursesKey].length > 0) {
+                            doc.set(session, { merge: true }).catch(function () {});
+                        }
+                    } else if (localSession && localSession[semesterCoursesKey] && localSession[semesterCoursesKey].length > 0 &&
+                               (!result.exists || !(semesterCoursesKey in rawData))) {
+                        // Document doesn't exist in Firestore (or only has displayName), but localStorage has saved schedule - migrate it!
+                        session = localSession;
+                        doc.set(session, { merge: true }).catch(function () {});
+                    }
+                }
+
+                syncSavedSessionToLocalStorage(session);
+
+                var sessionChanged = !firstDataLoaded || !areSavedSessionsEqual(session, currentSavedSession);
+                if (sessionChanged) {
+                    setScheduleFromSavedSession(session, firstDataLoaded);
+                }
 
                 if (shouldEnableMetadataDiff()) {
-                    var metadata = savedMetadataFromFirestoreData(result.exists ? result.data() : {});
+                    var metadata = savedMetadataFromFirestoreData(rawData);
                     metadataDiff = metadata ? computeMetadataDiff(metadata) : null;
                     onMetadataDiffChange();
                 } else {
@@ -1331,13 +2139,26 @@
                 if (!firstDataLoaded) {
                     onSavedSessionReset();
                     firstDataLoaded = true;
-                    onLoadedFunc();
-                } else {
+                    if (typeof onLoadedFunc === 'function') {
+                        onLoadedFunc();
+                    }
+                } else if (sessionChanged) {
                     onSavedSessionChange();
                 }
             }, function (error) {
-                alert('Error loading data from server: ' + error);
+                clearTimeout(loadSafetyTimer);
+                if (typeof onLoadedFunc === 'function') {
+                    onLoadedFunc();
+                }
+                console.warn('Error loading data from server:', error);
             });
+
+            stopScheduleWatching = function () {
+                clearTimeout(loadSafetyTimer);
+                if (typeof unsub === 'function') {
+                    unsub();
+                }
+            };
         } else {
             var onStorageEvent = function (e) {
                 var prefix = currentSemester + '_';
@@ -1435,6 +2256,75 @@
         return metadata;
     }
 
+    function syncSavedSessionToLocalStorage(session) {
+        if (!session) {
+            return;
+        }
+        var semesterCoursesKey = currentSemester + '_courses';
+        var semesterCustomEventsKey = currentSemester + '_custom_events';
+        try {
+            var courses = session[semesterCoursesKey] || [];
+            localStorage.setItem(semesterCoursesKey, JSON.stringify(courses));
+            courses.forEach(function (course) {
+                var courseKey = currentSemester + '_' + course;
+                localStorage.setItem(courseKey, JSON.stringify(session[courseKey] || {}));
+            });
+            localStorage.setItem(semesterCustomEventsKey, JSON.stringify(session[semesterCustomEventsKey] || {}));
+        } catch (e) {
+            // localStorage is not available in IE/Edge when running from a local file.
+        }
+    }
+
+    function areSavedSessionsEqual(sessionA, sessionB) {
+        if (!sessionA || !sessionB) {
+            return false;
+        }
+        var semesterCoursesKey = currentSemester + '_courses';
+        var coursesA = sessionA[semesterCoursesKey] || [];
+        var coursesB = sessionB[semesterCoursesKey] || [];
+        if (coursesA.length !== coursesB.length) {
+            return false;
+        }
+        for (var i = 0; i < coursesA.length; i++) {
+            if (coursesA[i] !== coursesB[i]) {
+                return false;
+            }
+        }
+        for (var j = 0; j < coursesA.length; j++) {
+            var courseKey = currentSemester + '_' + coursesA[j];
+            var lessonsA = sessionA[courseKey] || {};
+            var lessonsB = sessionB[courseKey] || {};
+            var keysA = Object.keys(lessonsA);
+            var keysB = Object.keys(lessonsB);
+            if (keysA.length !== keysB.length) {
+                return false;
+            }
+            for (var k = 0; k < keysA.length; k++) {
+                var lType = keysA[k];
+                if (lessonsA[lType] !== lessonsB[lType]) {
+                    return false;
+                }
+            }
+        }
+        var semesterCustomEventsKey = currentSemester + '_custom_events';
+        var eventsA = sessionA[semesterCustomEventsKey] || {};
+        var eventsB = sessionB[semesterCustomEventsKey] || {};
+        var evKeysA = Object.keys(eventsA);
+        var evKeysB = Object.keys(eventsB);
+        if (evKeysA.length !== evKeysB.length) {
+            return false;
+        }
+        for (var m = 0; m < evKeysA.length; m++) {
+            var evId = evKeysA[m];
+            var evA = eventsA[evId];
+            var evB = eventsB[evId];
+            if (!evA || !evB || evA.title !== evB.title || evA.start !== evB.start || evA.end !== evB.end) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     function savedSessionFromFirestoreData(data) {
         // Returns only the data relevant to the current semester from data.
         var semesterCoursesKey = currentSemester + '_courses';
@@ -1442,11 +2332,34 @@
         session[semesterCoursesKey] = data[semesterCoursesKey] || [];
         session[semesterCoursesKey].forEach(function (course) {
             var courseKey = currentSemester + '_' + course;
-            session[courseKey] = data[courseKey] || {};
+            session[courseKey] = $.extend(true, {}, data[courseKey] || {});
+
+            // Also check for flat keys with dot notation (e.g. "202601_00140003.הרצאה")
+            // in case they were written by previous versions.
+            // Nested map entries are newer and take precedence over legacy flat keys.
+            var prefix = courseKey + '.';
+            Object.keys(data).forEach(function (key) {
+                if (key.indexOf(prefix) === 0) {
+                    var lessonType = key.slice(prefix.length);
+                    if (session[courseKey][lessonType] === undefined &&
+                        data[key] !== undefined && data[key] !== null && typeof data[key] !== 'object') {
+                        session[courseKey][lessonType] = data[key];
+                    }
+                }
+            });
         });
 
         var semesterCustomEventsKey = currentSemester + '_custom_events';
-        session[semesterCustomEventsKey] = data[semesterCustomEventsKey] || {};
+        session[semesterCustomEventsKey] = $.extend(true, {}, data[semesterCustomEventsKey] || {});
+        var customEventsPrefix = semesterCustomEventsKey + '.';
+        Object.keys(data).forEach(function (key) {
+            if (key.indexOf(customEventsPrefix) === 0) {
+                var eventId = key.slice(customEventsPrefix.length);
+                if (session[semesterCustomEventsKey][eventId] === undefined && data[key]) {
+                    session[semesterCustomEventsKey][eventId] = data[key];
+                }
+            }
+        });
 
         return session;
     }
@@ -1529,10 +2442,32 @@
 
             removeKeys.forEach(function (key) {
                 input[key] = firebase.firestore.FieldValue.delete();
+                var oldRemovedMap = currentSession[key];
+                if (oldRemovedMap && typeof oldRemovedMap === 'object' && !Array.isArray(oldRemovedMap)) {
+                    Object.keys(oldRemovedMap).forEach(function (subKey) {
+                        input[key + '.' + subKey] = firebase.firestore.FieldValue.delete();
+                    });
+                }
             });
 
             newKeys.forEach(function (key) {
-                input[key] = sessionToRestore[key];
+                var targetVal = sessionToRestore[key];
+                if (targetVal && typeof targetVal === 'object' && !Array.isArray(targetVal)) {
+                    var mapWithDeletes = $.extend({}, targetVal);
+                    var oldMap = currentSession[key] || {};
+                    Object.keys(oldMap).forEach(function (subKey) {
+                        if (mapWithDeletes[subKey] === undefined) {
+                            mapWithDeletes[subKey] = firebase.firestore.FieldValue.delete();
+                        }
+                        input[key + '.' + subKey] = firebase.firestore.FieldValue.delete();
+                    });
+                    Object.keys(targetVal).forEach(function (subKey) {
+                        input[key + '.' + subKey] = firebase.firestore.FieldValue.delete();
+                    });
+                    input[key] = mapWithDeletes;
+                } else {
+                    input[key] = targetVal;
+                }
             });
 
             newMetadataCourses.forEach(function (course) {
@@ -1540,24 +2475,25 @@
                 input[metadataCourseKey] = courseManager.getCourseData(course);
             });
 
-            doc.update(input);
-        } else {
-            try {
-                removeKeys.forEach(function (key) {
-                    localStorage.removeItem(key);
-                });
+            doc.set(input, { merge: true }).catch(function (err) {
+                console.warn('Firestore restoreSavedSession failed:', err);
+            });
+        }
+        try {
+            removeKeys.forEach(function (key) {
+                localStorage.removeItem(key);
+            });
 
-                newKeys.forEach(function (key) {
-                    localStorage.setItem(key, JSON.stringify(sessionToRestore[key]));
-                });
+            newKeys.forEach(function (key) {
+                localStorage.setItem(key, JSON.stringify(sessionToRestore[key]));
+            });
 
-                newMetadataCourses.forEach(function (course) {
-                    var metadataCourseKey = currentSemester + '_metadata_' + course;
-                    localStorage.setItem(metadataCourseKey, JSON.stringify(courseManager.getCourseData(course)));
-                });
-            } catch (e) {
-                // localStorage is not available in IE/Edge when running from a local file.
-            }
+            newMetadataCourses.forEach(function (course) {
+                var metadataCourseKey = currentSemester + '_metadata_' + course;
+                localStorage.setItem(metadataCourseKey, JSON.stringify(courseManager.getCourseData(course)));
+            });
+        } catch (e) {
+            // localStorage is not available in IE/Edge when running from a local file.
         }
 
         setScheduleFromSavedSession(sessionToRestore);
@@ -1591,6 +2527,8 @@
         courseCalendar.loadSavedSchedule(schedule, customEvents);
         updateGeneralInfoLine();
         courseExamInfo.renderCourses(courseButtonList.getCourseNumbers(true));
+        currentSavedSession = session;
+        recomputeCourseStudentCounts();
 
         if (restoreScrollPosition) {
             $(window).scrollTop(scrollTop); // restore scroll position
@@ -1615,6 +2553,7 @@
     function onSavedSessionChange() {
         $('#top-navbar-undo').removeClass('d-none');
         $('#top-navbar-redo').addClass('d-none');
+        recomputeCourseStudentCounts();
     }
 
     function makeUndo() {
@@ -1625,6 +2564,7 @@
 
         $('#top-navbar-undo').addClass('d-none');
         $('#top-navbar-redo').removeClass('d-none');
+        recomputeCourseStudentCounts();
     }
 
     function makeRedo() {
@@ -1635,31 +2575,18 @@
 
         $('#top-navbar-redo').addClass('d-none');
         $('#top-navbar-undo').removeClass('d-none');
+        recomputeCourseStudentCounts();
     }
 
     function firestoreAuthenticatedUserDoc() {
         if (typeof firebase !== 'undefined' && firebase.auth().currentUser !== null) {
-            var doc = firestoreDb.collection('users').doc(firebase.auth().currentUser.uid);
-
-            var semestersWithoutSubCollection = ['201701', '201702', '201703', '201801'];
-            if (semestersWithoutSubCollection.indexOf(currentSemester) === -1) {
-                doc = doc.collection('semesters').doc(currentSemester);
-            }
-
-            return doc;
+            return firestoreDb.collection('users').doc(firebase.auth().currentUser.uid).collection('semesters').doc(currentSemester);
         }
         return null;
     }
 
     function firestoreUserDoc(userId) {
-        var doc = firestoreDb.collection('users').doc(userId);
-
-        var semestersWithoutSubCollection = ['201701', '201702', '201703', '201801'];
-        if (semestersWithoutSubCollection.indexOf(currentSemester) === -1) {
-            doc = doc.collection('semesters').doc(currentSemester);
-        }
-
-        return doc;
+        return firestoreDb.collection('users').doc(userId).collection('semesters').doc(currentSemester);
     }
 
     function firestoreDisplayNameDecode(displayName) {
@@ -1935,7 +2862,9 @@
                 input[metadataCourseKey] = firebase.firestore.FieldValue.delete();
             });
 
-            doc.update(input);
+            doc.set(input, { merge: true }).catch(function (err) {
+                console.warn('Firestore setMetadataToCurrent failed:', err);
+            });
         } else {
             try {
                 courseNumbers.forEach(function (course) {

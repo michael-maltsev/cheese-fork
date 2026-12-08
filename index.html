@@ -39,7 +39,7 @@
     <meta name="msapplication-TileColor" content="#ffc40d">
     <meta name="msapplication-config" content="icons/browserconfig.xml">
     <meta name="theme-color" content="#ffffff">
-    <link rel="stylesheet" href="https://www.gstatic.com/firebasejs/ui/3.3.0/firebase-ui-auth-rtl.css">
+    <link rel="stylesheet" href="https://www.gstatic.com/firebasejs/ui/6.1.0/firebase-ui-auth-rtl.css">
     <link rel="stylesheet" href="modules/bootstrap-rtl/css/bootstrap.min.css">
     <link rel="stylesheet" href="modules/bootstrap4-dialog/css/bootstrap-dialog.min.css">
     <link rel="stylesheet" href="modules/OverlayScrollbars/css/OverlayScrollbars.min.css">
@@ -49,15 +49,17 @@
     <link rel="stylesheet" href="modules/intro.js/introjs.min.css">
     <link rel="stylesheet" href="modules/intro.js/introjs-rtl.min.css">
     <link rel="stylesheet" href="loader.css">
-    <link rel="stylesheet" href="components/course-select/course-select.css">
-    <link rel="stylesheet" href="components/course-button-list/course-button-list.css">
+    <link rel="stylesheet" href="components/course-select/course-select.css?v=2">
+    <link rel="stylesheet" href="components/course-button-list/course-button-list.css?v=9">
     <link rel="stylesheet" href="components/course-exam-info/course-exam-info.css">
-    <link rel="stylesheet" href="components/course-calendar/course-calendar.css">
+    <link rel="stylesheet" href="components/course-calendar/course-calendar.css?v=14">
     <link rel="stylesheet" href="components/course-feedback/course-feedback.css">
     <link rel="stylesheet" href="components/histogram-browser/histogram-browser.css">
-    <link rel="stylesheet" href="cheesefork.css">
+    <link rel="stylesheet" href="components/personal-area/personal-area.css?v=10">
+    <link rel="stylesheet" href="components/roles/roles.css?v=5">
+    <link rel="stylesheet" href="cheesefork.css?v=10">
     <noscript id="dark-mode-toggle-stylesheets">
-        <link rel="stylesheet" href="cheesefork-dark.css" media="(prefers-color-scheme: dark)">
+        <link rel="stylesheet" href="cheesefork-dark.css?v=19" media="(prefers-color-scheme: dark)">
     </noscript>
     <script src="dark-mode-toggle-stylesheets-loader.min.js"></script>
     <link rel="stylesheet" href="cheesefork-print.css" media="print">
@@ -91,6 +93,20 @@
                     <a class="nav-link" href="#">
                         <i class="fas fa-sign-in-alt"></i>
                         כניסה
+                    </a>
+                </li>
+                <li id="top-navbar-personal-area" class="nav-item d-none">
+                    <a class="nav-link" href="#" data-toggle="tooltip" data-placement="bottom" data-trigger="hover" title="">
+                        <i class="fas fa-user unread-count-badge-container">
+                            <span class="unread-count-badge d-none"></span>
+                        </i>
+                        אזור אישי
+                    </a>
+                </li>
+                <li id="top-navbar-admin" class="nav-item d-none">
+                    <a class="nav-link text-warning" href="admin" data-toggle="tooltip" data-placement="bottom" data-trigger="hover" title="דף ניהול למנהלי מערכת">
+                        <i class="fas fa-user-shield"></i>
+                        ניהול
                     </a>
                 </li>
                 <li id="top-navbar-logout" class="nav-item d-none">
@@ -154,6 +170,16 @@
             <span class="font-weight-bold">CheeseFork</span>
         </a>
     </nav>
+
+    <div id="friend-schedule-banner" class="alert alert-info justify-content-between align-items-center py-2 px-3 mb-2" role="alert" style="display: none;">
+        <div class="d-flex align-items-center">
+            <i class="fas fa-eye ml-2 text-primary"></i>
+            <span>צפייה במערכת של <strong><span id="friend-schedule-banner-name"></span></strong> <span class="badge badge-secondary mr-2">לקריאה בלבד</span></span>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" id="friend-schedule-banner-return-btn">
+            <i class="fas fa-home ml-1"></i> חזרה למערכת שלי
+        </button>
+    </div>
 
     <div id="content-container" class="row">
         <div id="right-content-bar" class="col-md-2 my-2 my-md-0 invisible">
@@ -340,7 +366,7 @@
 <script src="https://www.gstatic.com/firebasejs/12.4.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.4.0/firebase-storage-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/ui/3.3.0/firebase-ui-auth__iw.js"></script>
+<script src="https://www.gstatic.com/firebasejs/ui/6.1.0/firebase-ui-auth__iw.js"></script>
 <script>
     var availableSemesters = {
         "201701": {"start": "2017-10-22", "end": "2018-01-25"},
@@ -441,13 +467,15 @@
         document.write(script.outerHTML);
     })();
 </script>
-<script src="components/course-select/course-select.js"></script>
-<script src="components/course-button-list/course-button-list.js"></script>
+<script src="components/course-select/course-select.js?v=2"></script>
+<script src="components/course-button-list/course-button-list.js?v=15"></script>
 <script src="components/course-exam-info/course-exam-info.js"></script>
-<script src="components/course-calendar/course-calendar.js"></script>
+<script src="components/course-calendar/course-calendar.js?v=22"></script>
 <script src="components/course-feedback/course-feedback.js"></script>
 <script src="components/histogram-browser/histogram-browser.js"></script>
+<script src="components/roles/roles.js?v=10"></script>
+<script src="components/personal-area/personal-area.js?v=27"></script>
 <script src="course-manager.js"></script>
-<script src="cheesefork.js"></script>
+<script src="cheesefork.js?v=36"></script>
 </body>
 </html>

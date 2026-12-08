@@ -1,6 +1,6 @@
 'use strict';
 
-/* global moment, BootstrapDialog, gtag */
+/* global moment, BootstrapDialog, gtag, RoleManager */
 
 // eslint-disable-next-line no-unused-vars
 var CourseCalendar = (function () {
@@ -18,12 +18,16 @@ var CourseCalendar = (function () {
         this.onCustomEventAdded = options.onCustomEventAdded;
         this.onCustomEventUpdated = options.onCustomEventUpdated;
         this.onCustomEventRemoved = options.onCustomEventRemoved;
+        this.onAvailableSlotHoverIn = options.onAvailableSlotHoverIn;
+        this.onAvailableSlotHoverOut = options.onAvailableSlotHoverOut;
+        this.eventFriendCounts = {};
+        this.showAvailableSlots = false;
 
         var that = this;
 
         element.addClass('course-calendar').fullCalendar({
             defaultDate: '2017-01-01',
-            //editable: true,
+            editable: false,
             //eventLimit: true, // allow "more" link when too many events
             defaultView: 'agendaWeek',
             header: false,
@@ -324,7 +328,7 @@ var CourseCalendar = (function () {
 
         calendar.fullCalendar('clientEvents', function (event) {
             // Only displayed events determine the visible range.
-            if (event.start.week() !== 1) {
+            if (event.isAvailableSlot || event.start.week() !== 1) {
                 return false;
             }
 
@@ -490,6 +494,7 @@ var CourseCalendar = (function () {
             backgroundColor: courseCalendar.colorGenerator(course),
             textColor: 'white',
             borderColor: 'white',
+            editable: false,
             className: 'calendar-item-course-' + course +
                 ' calendar-item-course-' + course + '-type-' + lessonType +
                 ' calendar-item-course-' + course + '-lesson-' + lesson['מס.'],
@@ -583,6 +588,88 @@ var CourseCalendar = (function () {
         }
     }
 
+    var AVAILABLE_SLOT_DAYS = [
+        { dayNum: 1, name: 'ראשון' },
+        { dayNum: 2, name: 'שני' },
+        { dayNum: 3, name: 'שלישי' },
+        { dayNum: 4, name: 'רביעי' },
+        { dayNum: 5, name: 'חמישי' }
+    ];
+
+    function makeAvailableSlotEvent(courseCalendar, dayNum, dayName, startStr, endStr, startMoment, endMoment) {
+        var slotKey = 'available_slot.' + dayNum + '.' + startStr + '-' + endStr;
+
+        return {
+            id: 'available_slot_' + dayNum + '_' + startStr.replace(':', ''),
+            title: '',
+            start: startMoment,
+            end: endMoment,
+            backgroundColor: courseCalendar.colorGenerator('הצג חלונות פנויים'),
+            textColor: 'white',
+            borderColor: 'white',
+            editable: false,
+            className: 'calendar-item-available-slot',
+            courseNumber: null,
+            lessonData: null,
+            selected: true,
+            temporary: false,
+            isAvailableSlot: true,
+            slotKey: slotKey,
+            slotDayName: dayName,
+            slotTimeRange: startStr + ' - ' + endStr
+        };
+    }
+
+    function updateAvailableSlots(courseCalendar) {
+        var calendar = courseCalendar.element;
+
+        calendar.find('.calendar-item-available-slot .calendar-item-friend-badge[data-toggle="tooltip"], .calendar-item-available-slot .calendar-item-shared-me-badge[data-toggle="tooltip"]').tooltip('hide');
+        calendar.fullCalendar('removeEvents', function (event) {
+            return Boolean(event.isAvailableSlot);
+        });
+
+        if (!courseCalendar.showAvailableSlots) {
+            return;
+        }
+
+        var occupiedEvents = calendar.fullCalendar('clientEvents', function (event) {
+            return !event.isAvailableSlot && !event.temporary && event.start.week() === 1 && event.selected;
+        });
+
+        var calObj = calendar.fullCalendar('getCalendar');
+        var slotEvents = [];
+
+        AVAILABLE_SLOT_DAYS.forEach(function (dayInfo) {
+            for (var hour = 8; hour < 18; hour++) {
+                var startStr = ('0' + hour).slice(-2) + ':30';
+                var endStr = ('0' + (hour + 1)).slice(-2) + ':30';
+                var slotStart = calObj.moment('2017-01-0' + dayInfo.dayNum + 'T' + startStr + ':00');
+                var slotEnd = calObj.moment('2017-01-0' + dayInfo.dayNum + 'T' + endStr + ':00');
+                var slotRange = { start: slotStart, end: slotEnd };
+
+                var isOccupied = occupiedEvents.some(function (ev) {
+                    return areEventsOverlapping(ev, slotRange);
+                });
+
+                if (!isOccupied) {
+                    slotEvents.push(makeAvailableSlotEvent(
+                        courseCalendar,
+                        dayInfo.dayNum,
+                        dayInfo.name,
+                        startStr,
+                        endStr,
+                        slotStart,
+                        slotEnd
+                    ));
+                }
+            }
+        });
+
+        if (slotEvents.length > 0) {
+            calendar.fullCalendar('renderEvents', slotEvents);
+        }
+    }
+
     function makeCustomEvent(courseCalendar, eventId, eventTitle, start, end) {
         return {
             id: eventId,
@@ -638,6 +725,7 @@ var CourseCalendar = (function () {
 
                     calendar.fullCalendar('renderEvent', makeCustomEvent(that, eventId, eventTitle, start, end));
                     updateCalendarMaxDayAndTime(calendar);
+                    updateAvailableSlots(that);
 
                     that.onCustomEventAdded(eventIdCounter, {
                         title: eventTitle,
@@ -650,10 +738,15 @@ var CourseCalendar = (function () {
     }
 
     function onCustomEventMoveResize(event) {
+        if (event.courseNumber !== null || event.isAvailableSlot) {
+            return;
+        }
+
         var that = this;
         var calendar = that.element;
 
         updateCalendarMaxDayAndTime(calendar);
+        updateAvailableSlots(that);
 
         that.onCustomEventUpdated(event.id.replace(/^custom_event_/, ''), {
             title: event.title,
@@ -663,6 +756,10 @@ var CourseCalendar = (function () {
     }
 
     function onEventClick(event, jsEvent) {
+        if (event.isAvailableSlot) {
+            return;
+        }
+
         if (this.readonly) {
             return;
         }
@@ -707,6 +804,7 @@ var CourseCalendar = (function () {
 
                         updateLessonEvents(calendar, targetLessonTypeEvents);
                         updateCalendarMaxDayAndTime(calendar);
+                        updateAvailableSlots(that);
 
                         that.onLessonSelected(event.courseNumber, '-', getEventLessonType(event));
 
@@ -759,6 +857,7 @@ var CourseCalendar = (function () {
 
                         calendar.fullCalendar('removeEvents', event.id);
                         updateCalendarMaxDayAndTime(calendar);
+                        updateAvailableSlots(that);
 
                         that.onCustomEventRemoved(event.id.replace(/^custom_event_/, ''));
                     }
@@ -797,6 +896,7 @@ var CourseCalendar = (function () {
 
         updateLessonEvents(calendar, sameLessonTypeEvents);
         updateCalendarMaxDayAndTime(calendar);
+        updateAvailableSlots(that);
 
         Object.keys(conflictedCourses).forEach(function (conflictedCourse) {
             var conflicted = getCourseConflictedStatus(calendar, conflictedCourse);
@@ -846,6 +946,14 @@ var CourseCalendar = (function () {
     }
 
     function onEventMouseover(event) {
+        if (event.isAvailableSlot) {
+            $('.calendar-item-available-slot', this.element).addClass('calendar-item-same-course-as-hovered');
+            if (this.onAvailableSlotHoverIn) {
+                this.onAvailableSlotHoverIn();
+            }
+            return;
+        }
+
         if (event.courseNumber === null) {
             return;
         }
@@ -856,6 +964,14 @@ var CourseCalendar = (function () {
     }
 
     function onEventMouseout(event) {
+        if (event.isAvailableSlot) {
+            $('.calendar-item-available-slot', this.element).removeClass('calendar-item-same-course-as-hovered');
+            if (this.onAvailableSlotHoverOut) {
+                this.onAvailableSlotHoverOut();
+            }
+            return;
+        }
+
         if (event.courseNumber === null) {
             return;
         }
@@ -863,6 +979,183 @@ var CourseCalendar = (function () {
         $('.calendar-item-course-' + event.courseNumber, this.element).removeClass('calendar-item-same-course-as-hovered');
         $('.calendar-item-course-' + event.courseNumber + '-type-' + getEventLessonType(event), this.element).removeClass('calendar-item-same-type-as-hovered');
         this.onCourseHoverOut(event.courseNumber);
+    }
+
+    function showEventFriendsModal(courseCalendar, event, eventFriendData) {
+        var isAvailableSlot = Boolean(event.isAvailableSlot);
+        var courseNumber = event.courseNumber;
+        var courseTitle = isAvailableSlot ? 'חלון פנוי' : courseCalendar.courseManager.getTitle(courseNumber);
+
+        var modalContent = $('<div class="event-friends-modal-container"></div>');
+
+        // Event details header
+        var detailsBox = $('<div class="event-friends-details-box p-3 mb-3 rounded border"></div>');
+        detailsBox.append($('<div class="event-friends-title font-weight-bold mb-1"></div>').text(courseTitle));
+
+        var parts = [];
+        if (isAvailableSlot) {
+            if (event.slotDayName) {
+                parts.push('יום ' + event.slotDayName);
+            }
+            if (event.slotTimeRange) {
+                parts.push(event.slotTimeRange);
+            }
+        } else if (event.lessonData) {
+            if (event.lessonData['יום']) {
+                parts.push('יום ' + event.lessonData['יום']);
+            }
+            if (event.lessonData['שעה']) {
+                parts.push(event.lessonData['שעה']);
+            }
+            if (event.lessonData['בניין']) {
+                var place = event.lessonData['בניין'];
+                if (event.lessonData['חדר']) {
+                    place += ' ' + event.lessonData['חדר'];
+                }
+                parts.push(place);
+            }
+            if (event.lessonData['מרצה/מתרגל']) {
+                var teachers = event.lessonData['מרצה/מתרגל'].split('\n').join(', ');
+                parts.push(teachers);
+            }
+        }
+        if (parts.length > 0) {
+            detailsBox.append($('<div class="event-friends-subtitle small"></div>').text(parts.join(' | ')));
+        }
+        modalContent.append(detailsBox);
+
+        // Friends list
+        var friends = (eventFriendData && eventFriendData.friends) || [];
+        if (friends.length === 0) {
+            modalContent.append($('<div class="event-friends-empty text-center py-3">אין חברים באירוע זה.</div>'));
+        } else {
+            var friendsList = $('<div class="list-group"></div>');
+            friends.forEach(function (f) {
+                var item = $('<div class="list-group-item event-friends-item d-flex justify-content-between align-items-center py-2 px-3"></div>');
+
+                var friendName = f.username || f.displayName || 'חבר';
+                var leftSide = $('<div class="d-flex align-items-center" style="cursor: pointer;" title="לחץ לצפייה במערכת של ' + friendName + '"></div>');
+                leftSide.append($('<span class="ml-3 text-danger"><i class="fas fa-heart fa-lg"></i></span>'));
+
+                var infoDiv = $('<div></div>');
+                var nameDiv = $('<div class="event-friends-name font-weight-bold"></div>').text(friendName);
+                if (typeof RoleManager !== 'undefined') {
+                    RoleManager.applyRoleHover(nameDiv, f);
+                } else if (f.isAdmin || f.level === 1) {
+                    nameDiv.addClass('admin-golden-gradient');
+                } else if (f.level === 2) {
+                    nameDiv.addClass('role-atmosphere-gradient');
+                }
+                infoDiv.append(nameDiv);
+                if (f.email) {
+                    infoDiv.append($('<div class="event-friends-email small"></div>').text(f.email));
+                }
+                leftSide.append(infoDiv);
+
+                var doView = function () {
+                    $('.modal').modal('hide');
+                    var viewFn = window.cheeseForkViewFriendSchedule;
+                    if (viewFn && f.uid) {
+                        viewFn(f.uid, friendName);
+                    }
+                };
+                leftSide.click(doView);
+
+                var viewBtn = $('<button type="button" class="btn btn-sm btn-outline-primary">' +
+                    '<i class="fas fa-calendar-alt ml-1"></i> צפה במערכת' +
+                    '</button>').click(doView);
+
+                item.append(leftSide, viewBtn);
+                friendsList.append(item);
+            });
+            modalContent.append(friendsList);
+        }
+
+        if (isAvailableSlot) {
+            var busyFriends = (eventFriendData && eventFriendData.busyFriends) || [];
+            if (busyFriends.length > 0) {
+                var busySection = $('<div class="event-friends-busy-section mt-3"></div>');
+                var toggleBtn = $('<button type="button" class="btn btn-sm btn-block event-friends-busy-toggle d-flex justify-content-between align-items-center py-2 px-3 rounded border">' +
+                    '<span class="font-weight-bold"><i class="fas fa-user-clock ml-2"></i> שאר החברים (' + busyFriends.length + ')</span>' +
+                    '<i class="fas fa-chevron-down event-friends-busy-chevron"></i>' +
+                    '</button>');
+                var busyList = $('<div class="list-group mt-2" style="display: none;"></div>');
+
+                busyFriends.forEach(function (bf) {
+                    var item = $('<div class="list-group-item event-friends-item d-flex justify-content-between align-items-center py-2 px-3"></div>');
+
+                    var friendName = bf.username || bf.displayName || 'חבר';
+                    var leftSide = $('<div class="d-flex align-items-center" style="cursor: pointer; min-width: 0; flex: 1;" title="לחץ לצפייה במערכת של ' + friendName + '"></div>');
+                    leftSide.append($('<span class="ml-3 text-secondary flex-shrink-0"><i class="fas fa-user-clock fa-lg"></i></span>'));
+
+                    var infoDiv = $('<div style="min-width: 0; flex: 1;"></div>');
+                    var nameRow = $('<div class="d-flex align-items-center flex-wrap" style="gap: 6px;"></div>');
+                    var nameDiv = $('<div class="event-friends-name font-weight-bold"></div>').text(friendName);
+                    if (typeof RoleManager !== 'undefined') {
+                        RoleManager.applyRoleHover(nameDiv, bf);
+                    } else if (bf.isAdmin || bf.level === 1) {
+                        nameDiv.addClass('admin-golden-gradient');
+                    } else if (bf.level === 2) {
+                        nameDiv.addClass('role-atmosphere-gradient');
+                    }
+                    nameRow.append(nameDiv);
+
+                    var attendingEvents = bf.attendingEvents || [];
+                    attendingEvents.forEach(function (evLabel) {
+                        var evBadge = $('<span class="badge event-friends-attending-badge"></span>').text(evLabel);
+                        nameRow.append(evBadge);
+                    });
+
+                    infoDiv.append(nameRow);
+                    if (bf.email) {
+                        infoDiv.append($('<div class="event-friends-email small"></div>').text(bf.email));
+                    }
+                    leftSide.append(infoDiv);
+
+                    var doView = function () {
+                        $('.modal').modal('hide');
+                        var viewFn = window.cheeseForkViewFriendSchedule;
+                        if (viewFn && bf.uid) {
+                            viewFn(bf.uid, friendName);
+                        }
+                    };
+                    leftSide.click(doView);
+
+                    var viewBtn = $('<button type="button" class="btn btn-sm btn-outline-primary flex-shrink-0 mr-2">' +
+                        '<i class="fas fa-calendar-alt ml-1"></i> צפה במערכת' +
+                        '</button>').click(doView);
+
+                    item.append(leftSide, viewBtn);
+                    busyList.append(item);
+                });
+
+                toggleBtn.click(function () {
+                    var chevron = toggleBtn.find('.event-friends-busy-chevron');
+                    if (busyList.is(':visible')) {
+                        busyList.slideUp(150);
+                        chevron.removeClass('fa-chevron-up').addClass('fa-chevron-down');
+                    } else {
+                        busyList.slideDown(150);
+                        chevron.removeClass('fa-chevron-down').addClass('fa-chevron-up');
+                    }
+                });
+
+                busySection.append(toggleBtn, busyList);
+                modalContent.append(busySection);
+            }
+        }
+
+        BootstrapDialog.show({
+            title: $('<span class="d-flex align-items-center"><i class="fas fa-heart text-danger ml-2"></i> חברים באירוע זה (' + friends.length + ')</span>'),
+            message: modalContent,
+            buttons: [{
+                label: 'סגור',
+                cssClass: 'btn-secondary',
+                action: function (dialog) {
+                    dialog.close();
+                }
+            }]
+        });
     }
 
     function afterEventRender(event, element) {
@@ -888,6 +1181,79 @@ var CourseCalendar = (function () {
                 if (!this.readonly && !event.temporary) {
                     element.append('<div class="calendar-item-unselected-hide-button">הסתר</div>');
                 }
+            }
+        }
+
+        if ((event.courseNumber !== null || event.isAvailableSlot) && that.eventFriendCounts) {
+            var eventKey = event.isAvailableSlot ?
+                event.slotKey :
+                (event.courseNumber + '.' + getEventLessonType(event) + '.' + (event.lessonData ? event.lessonData['מס.'] : ''));
+            var eventFriendData = that.eventFriendCounts[eventKey];
+            var hasFriendsCount = Boolean(eventFriendData && eventFriendData.count > 0);
+            var isSharedWithMe = Boolean(eventFriendData && eventFriendData.sharedWithMe && event.selected);
+
+            if (hasFriendsCount || isSharedWithMe) {
+                var badgesContainer = $('<div class="calendar-item-badges-container"></div>');
+
+                if (hasFriendsCount) {
+                    var namesSuffix = '';
+                    if (eventFriendData.names && eventFriendData.names.length > 0) {
+                        if (eventFriendData.names.length <= 3) {
+                            namesSuffix = ': ' + eventFriendData.names.join(', ');
+                        } else {
+                            namesSuffix = ': ' + eventFriendData.names.slice(0, 3).join(', ') + ' ועוד ' + (eventFriendData.names.length - 3);
+                        }
+                    }
+                    var tooltipText;
+                    if (event.selected) {
+                        tooltipText = (eventFriendData.count === 1) ?
+                            ('חבר אחד איתך באירוע זה' + namesSuffix + ' (לחץ להצגת הרשימה)') :
+                            (eventFriendData.count + ' חברים איתך באירוע זה' + namesSuffix + ' (לחץ להצגת הרשימה)');
+                    } else {
+                        tooltipText = (eventFriendData.count === 1) ?
+                            ('חבר אחד באירוע זה' + namesSuffix + ' (לחץ להצגת הרשימה)') :
+                            (eventFriendData.count + ' חברים באירוע זה' + namesSuffix + ' (לחץ להצגת הרשימה)');
+                    }
+
+                    var badge = $('<span class="calendar-item-friend-badge">' +
+                        '<i class="fas fa-heart"></i> ' +
+                        '<span class="calendar-item-friend-badge-count">' + eventFriendData.count + '</span>' +
+                        '</span>');
+                    badge.prop('title', tooltipText)
+                        .attr('data-toggle', 'tooltip')
+                        .tooltip({
+                            placement: 'top',
+                            trigger: 'hover',
+                            container: 'body'
+                        })
+                        .click(function (e) {
+                            e.stopPropagation();
+                            e.preventDefault();
+                            badge.tooltip('hide');
+                            showEventFriendsModal(that, event, eventFriendData);
+                        });
+                    badgesContainer.append(badge);
+                }
+
+                if (isSharedWithMe) {
+                    var sharedBadge = $('<span class="calendar-item-shared-me-badge">' +
+                        '<i class="fas fa-user"></i>' +
+                        '</span>');
+                    sharedBadge.prop('title', 'אירוע משותף איתך')
+                        .attr('data-toggle', 'tooltip')
+                        .tooltip({
+                            placement: 'top',
+                            trigger: 'hover',
+                            container: 'body'
+                        })
+                        .click(function (e) {
+                            e.stopPropagation();
+                            e.preventDefault();
+                        });
+                    badgesContainer.append(sharedBadge);
+                }
+
+                element.append(badgesContainer);
             }
         }
     }
@@ -948,6 +1314,7 @@ var CourseCalendar = (function () {
         }
 
         updateCalendarMaxDayAndTime(calendar);
+        updateAvailableSlots(that);
 
         function countEventConflicts(event) {
             var count = 0;
@@ -1001,6 +1368,7 @@ var CourseCalendar = (function () {
         });
 
         updateCalendarMaxDayAndTime(calendar);
+        updateAvailableSlots(that);
 
         // True if the event cannot be selected because of the given course.
         function isConflicted(event, course) {
@@ -1036,7 +1404,8 @@ var CourseCalendar = (function () {
                 courseNumber: conf.courseNumber,
                 lessonData: conf.lessonData,
                 selected: conf.selected,
-                temporary: true
+                temporary: true,
+                editable: false
             };
 
             temporaryEvents.push(temp);
@@ -1054,6 +1423,8 @@ var CourseCalendar = (function () {
     CourseCalendar.prototype.unpreviewCourse = function (course) {
         var that = this;
         var calendar = that.element;
+
+        that.element.find('.calendar-item-friend-badge[data-toggle="tooltip"]').tooltip('hide');
 
         var removed = 0;
 
@@ -1101,6 +1472,7 @@ var CourseCalendar = (function () {
 
         calendar.fullCalendar('renderEvents', events);
         updateCalendarMaxDayAndTime(calendar);
+        updateAvailableSlots(that);
 
         Object.keys(schedule).forEach(function (course) {
             if (getCourseConflictedStatus(calendar, course)) {
@@ -1145,6 +1517,9 @@ var CourseCalendar = (function () {
         var count = 0;
 
         calendar.fullCalendar('clientEvents', function (event) {
+            if (event.isAvailableSlot) {
+                return false;
+            }
             if (event.start.week() === 1 && event.selected) {
                 var subject = '';
                 var description = '';
@@ -1203,13 +1578,48 @@ var CourseCalendar = (function () {
         return count;
     };
 
+    CourseCalendar.prototype.setEventFriendCounts = function (countsMap) {
+        var that = this;
+        that.eventFriendCounts = countsMap || {};
+        that.element.find('.calendar-item-friend-badge[data-toggle="tooltip"], .calendar-item-shared-me-badge[data-toggle="tooltip"]').tooltip('hide');
+        that.element.fullCalendar('rerenderEvents');
+    };
+
     CourseCalendar.prototype.removeAll = function () {
         var that = this;
         var calendar = that.element;
 
+        calendar.find('.calendar-item-friend-badge[data-toggle="tooltip"], .calendar-item-shared-me-badge[data-toggle="tooltip"]').tooltip('hide');
         calendar.fullCalendar('removeEvents');
 
         updateCalendarMaxDayAndTime(calendar);
+    };
+
+    CourseCalendar.prototype.setShowAvailableSlots = function (show) {
+        this.showAvailableSlots = !!show;
+        updateAvailableSlots(this);
+    };
+
+    CourseCalendar.prototype.previewAvailableSlots = function () {
+        $('.calendar-item-available-slot', this.element).addClass('calendar-item-previewed');
+    };
+
+    CourseCalendar.prototype.unpreviewAvailableSlots = function () {
+        this.element.find('.calendar-item-available-slot .calendar-item-friend-badge[data-toggle="tooltip"]').tooltip('hide');
+        $('.calendar-item-available-slot', this.element).removeClass('calendar-item-previewed');
+    };
+
+    CourseCalendar.prototype.setReadonly = function (readonly) {
+        var that = this;
+        that.readonly = !!readonly;
+        that.element.fullCalendar('option', 'selectable', !that.readonly);
+        that.element.fullCalendar('option', 'editable', false);
+        that.element.fullCalendar('clientEvents', function (ev) {
+            if (ev.courseNumber === null && !ev.isAvailableSlot) {
+                ev.editable = !that.readonly;
+            }
+        });
+        that.element.fullCalendar('rerenderEvents');
     };
 
     return CourseCalendar;

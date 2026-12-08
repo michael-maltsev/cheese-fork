@@ -1,0 +1,378 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: users
+// Document ID: {userId} (Firebase Auth UID)
+// Fields:
+//   - uid: string or null (optional, max 128 chars) - user's Firebase Auth UID
+//   - displayName: string or null (optional, max 200 chars) - public display name for shared schedules
+//   - username: string or null (optional, max 200 chars) - user's chosen username in Personal Area
+//   - usernameLower: string or null (optional, max 200 chars) - lowercase username for case-insensitive lookup
+//   - email: string or null (optional, max 254 chars) - user's email address for friend lookup
+//   - level: number (optional, 0 = user, 1 = admin, 2+ = dynamic permission levels) - user authorization level
+//   - friends: list of strings (optional, max 500 items) - UIDs of accepted friends
+//   - incomingRequests: list of strings (optional, max 500 items) - UIDs of users who sent a friend request
+//   - outgoingRequests: list of strings (optional, max 500 items) - UIDs of users to whom a friend request was sent
+//   - lastSeen: timestamp, number or null (optional, positive epoch or timestamp) - last active timestamp
+//
+// Subcollection: users/{userId}/semesters (and collectionGroup 'semesters')
+// Document ID: {semesterId} (e.g. "202601")
+// Fields:
+//   - displayName: string or null (optional, max 200 chars) - public display name for shared schedules
+//   - <semester>_courses: list of strings (optional) - ordered course numbers for the semester
+//   - <semester>_<courseId>: map (optional) - selected lesson groups for a course
+//   - <semester>_custom_events: map (optional) - user-defined custom schedule events
+//   - <semester>_metadata_<courseId>: map (optional) - cached course metadata for diff detection
+//
+// Collection: courseFeedback
+// Document ID: {courseId} (course number, e.g. "02340118")
+// Fields:
+//   - posts: list of maps (required, max 1000 items) - append-only list of course reviews
+//     Each post map contains:
+//       - timestamp: number (required, positive)
+//       - author: string (required, 1..200 chars)
+//       - semester: string (required, 1..20 chars)
+//       - text: string (required, 1..20000 chars)
+//       - difficultyRank: number (required, 1..5)
+//       - generalRank: number (required, 1..5)
+//
+// Collection: courseFeedbackReports
+// Document ID: {courseId} (course number, e.g. "02340118")
+// Fields:
+//   - posts: list of maps (required, max 1000 items) - append-only list of abuse reports (private to maintainers)
+//     Each report map contains:
+//       - timestamp: number (required, positive)
+//       - email: string (required, valid email format, max 254 chars)
+//       - reason: string (required, 1..5000 chars)
+//       - postTimestamp: number (required, positive)
+//       - postText: string (required, max 20000 chars)
+//       - postAuthor: string (required, max 200 chars)
+//
+// Collection: permissionLevels
+// Document ID: {levelId}
+// Fields:
+//   - level: number (required) - numeric permission level identifier
+//   - name: string (required, 1..100 chars) - display name of the permission level
+//   - color: string (optional, max 500 chars) - UI color / hex code
+//   - inheritsFrom: list of strings (optional, max 20 items) - permission level identifiers inherited
+//   - permissions: list of strings (optional, max 20 items) - granted permission strings
+//   - isSystemGod: bool (optional) - whether this level has root god-mode access
+//   - isStandard: bool (optional) - whether this is a default/standard tier
+//   - createdAt: number or timestamp (optional) - creation timestamp
+//   - updatedAt: number or timestamp (optional) - last update timestamp
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if user owns the resource (for user-owned documents)
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the user is an Administrator based on the level in their user document
+    function isAdmin() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        'level' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.level == 1;
+    }
+
+    // Check if the caller is an Administrator or has the 'modify_user_roles' permission
+    function canModifyUserRoles() {
+      return isAdmin() || (
+        isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        'level' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data &&
+        exists(/databases/$(database)/documents/permissionLevels/$(string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.level))) &&
+        'permissions' in get(/databases/$(database)/documents/permissionLevels/$(string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.level))).data &&
+        get(/databases/$(database)/documents/permissionLevels/$(string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.level))).data.permissions.hasAny(['modify_user_roles'])
+      );
+    }
+
+    // Ensure permission level is not modified by unauthorized users on update
+    function isLevelUnchangedForNonAdmin() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['level']) ||
+        (!('level' in resource.data) && (!('level' in request.resource.data) || request.resource.data.level == 0));
+    }
+
+    // Check if the update affects only friend-related fields
+    function isFriendFieldsUpdateOnly() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['friends', 'incomingRequests', 'outgoingRequests']);
+    }
+
+    // Prevent accidental or stale-client wiping of friends and friend request lists on update
+    function areFriendListsProtectedOnUpdate() {
+      return isFriendFieldsUpdateOnly() ? (
+        (!('friends' in resource.data) || !(resource.data.friends is list) ||
+         ('friends' in request.resource.data && request.resource.data.friends is list &&
+          request.resource.data.friends.size() >= resource.data.friends.size() - 1)) &&
+        (!('incomingRequests' in resource.data) || !(resource.data.incomingRequests is list) ||
+         ('incomingRequests' in request.resource.data && request.resource.data.incomingRequests is list &&
+          request.resource.data.incomingRequests.size() >= resource.data.incomingRequests.size() - 1)) &&
+        (!('outgoingRequests' in resource.data) || !(resource.data.outgoingRequests is list) ||
+         ('outgoingRequests' in request.resource.data && request.resource.data.outgoingRequests is list &&
+          request.resource.data.outgoingRequests.size() >= resource.data.outgoingRequests.size() - 1))
+      ) : (
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['friends', 'incomingRequests', 'outgoingRequests']) || (
+          (!('friends' in resource.data) || !(resource.data.friends is list) ||
+           ('friends' in request.resource.data && request.resource.data.friends is list &&
+            request.resource.data.friends.size() >= resource.data.friends.size() &&
+            request.resource.data.friends.hasAll(resource.data.friends))) &&
+          (!('incomingRequests' in resource.data) || !(resource.data.incomingRequests is list) ||
+           ('incomingRequests' in request.resource.data && request.resource.data.incomingRequests is list &&
+            request.resource.data.incomingRequests.size() >= resource.data.incomingRequests.size() &&
+            request.resource.data.incomingRequests.hasAll(resource.data.incomingRequests))) &&
+          (!('outgoingRequests' in resource.data) || !(resource.data.outgoingRequests is list) ||
+           ('outgoingRequests' in request.resource.data && request.resource.data.outgoingRequests is list &&
+            request.resource.data.outgoingRequests.size() >= resource.data.outgoingRequests.size() &&
+            request.resource.data.outgoingRequests.hasAll(resource.data.outgoingRequests)))
+        )
+      );
+    }
+
+    // Prevent an existing non-empty username from being overwritten during general/init metadata updates
+    function isUsernameProtectedOnUpdate() {
+      return !('username' in resource.data &&
+               resource.data.username is string &&
+               resource.data.username.size() > 0 &&
+               request.resource.data.diff(resource.data).affectedKeys().hasAny(['username'])) ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['username', 'usernameLower', 'displayName']);
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate email format
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate that a list is a list and enforces size limits
+    function isValidList(list, maxSize) {
+      return list is list && list.size() >= 1 && list.size() <= maxSize;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    // Validate user profile and friends document
+    function isValidUserDoc(data) {
+      return hasOnlyAllowedFields(['uid', 'displayName', 'username', 'usernameLower', 'email', 'level', 'friends', 'incomingRequests', 'outgoingRequests', 'lastSeen']) &&
+        (!('uid' in data) ||
+         data.uid == null ||
+         (data.uid is string && data.uid.size() <= 128)) &&
+        (!('displayName' in data) ||
+         data.displayName == null ||
+         (data.displayName is string && data.displayName.size() <= 200)) &&
+        (!('username' in data) ||
+         data.username == null ||
+         (data.username is string && data.username.size() <= 200)) &&
+        (!('usernameLower' in data) ||
+         data.usernameLower == null ||
+         (data.usernameLower is string && data.usernameLower.size() <= 200)) &&
+        (!('email' in data) ||
+         data.email == null ||
+         (data.email is string && data.email.size() <= 254)) &&
+        (!('level' in data) ||
+         (data.level is number && data.level >= 0 && data.level <= 100000 && int(data.level) == data.level)) &&
+        (!('friends' in data) ||
+         (data.friends is list && data.friends.size() <= 500)) &&
+        (!('incomingRequests' in data) ||
+         (data.incomingRequests is list && data.incomingRequests.size() <= 500)) &&
+        (!('outgoingRequests' in data) ||
+         (data.outgoingRequests is list && data.outgoingRequests.size() <= 500)) &&
+        (!('lastSeen' in data) ||
+         data.lastSeen == null ||
+         data.lastSeen is timestamp ||
+         (data.lastSeen is number && data.lastSeen > 0));
+    }
+
+    // Validate semester schedule document (supports dynamic course and semester field keys)
+    function isValidScheduleDoc(data) {
+      return data.keys().size() <= 500 &&
+        (!('displayName' in data) ||
+         data.displayName == null ||
+         (data.displayName is string && data.displayName.size() <= 200));
+    }
+
+    // Validate a single course feedback post entry
+    function isValidFeedbackPost(post) {
+      return post is map &&
+        post.keys().hasOnly(['timestamp', 'author', 'semester', 'text', 'difficultyRank', 'generalRank']) &&
+        post.keys().hasAll(['timestamp', 'author', 'semester', 'text', 'difficultyRank', 'generalRank']) &&
+        post.timestamp is number && post.timestamp > 0 &&
+        post.author is string && post.author.size() >= 1 && post.author.size() <= 200 &&
+        post.semester is string && post.semester.size() >= 1 && post.semester.size() <= 20 &&
+        post.text is string && post.text.size() >= 1 && post.text.size() <= 20000 &&
+        post.difficultyRank is number && post.difficultyRank >= 1 && post.difficultyRank <= 5 &&
+        post.generalRank is number && post.generalRank >= 1 && post.generalRank <= 5;
+    }
+
+    // Validate courseFeedback document
+    function isValidCourseFeedback(data) {
+      return hasOnlyAllowedFields(['posts']) &&
+        hasRequiredFields(['posts']) &&
+        isValidList(data.posts, 1000) &&
+        isValidFeedbackPost(data.posts[data.posts.size() - 1]);
+    }
+
+    // Validate a single course feedback abuse report entry
+    function isValidReportPost(post) {
+      return post is map &&
+        post.keys().hasOnly(['timestamp', 'email', 'reason', 'postTimestamp', 'postText', 'postAuthor']) &&
+        post.keys().hasAll(['timestamp', 'email', 'reason', 'postTimestamp', 'postText', 'postAuthor']) &&
+        post.timestamp is number && post.timestamp > 0 &&
+        isValidEmail(post.email) &&
+        post.reason is string && post.reason.size() >= 1 && post.reason.size() <= 5000 &&
+        post.postTimestamp is number && post.postTimestamp > 0 &&
+        post.postText is string && post.postText.size() <= 20000 &&
+        post.postAuthor is string && post.postAuthor.size() <= 200;
+    }
+
+    // Validate courseFeedbackReports document
+    function isValidCourseFeedbackReport(data) {
+      return hasOnlyAllowedFields(['posts']) &&
+        hasRequiredFields(['posts']) &&
+        isValidList(data.posts, 1000) &&
+        isValidReportPost(data.posts[data.posts.size() - 1]);
+    }
+
+    // Validate permission level document
+    function isValidPermissionLevelDoc(data) {
+      return hasOnlyAllowedFields(['level', 'name', 'color', 'inheritsFrom', 'permissions', 'isSystemGod', 'isStandard', 'createdAt', 'updatedAt']) &&
+        hasRequiredFields(['level', 'name']) &&
+        data.level is number &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        (!('color' in data) || (data.color is string && data.color.size() <= 500)) &&
+        (!('inheritsFrom' in data) || (data.inheritsFrom is list && data.inheritsFrom.size() <= 20 && !data.inheritsFrom.hasAny([1, '1', data.level, string(data.level)]))) &&
+        (!('permissions' in data) || (data.permissions is list && data.permissions.size() <= 20)) &&
+        (!('isSystemGod' in data) || data.isSystemGod is bool) &&
+        (!('isStandard' in data) || data.isStandard is bool) &&
+        (!('createdAt' in data) || data.createdAt is number || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is number || data.updatedAt is timestamp);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Allow collectionGroup('semesters') queries for counting students per course
+    match /{path=**}/semesters/{semesterId} {
+      allow get, list: if true;
+    }
+
+    // User profile and friends list document + semester subcollections
+    match /users/{userId} {
+      // Reads and queries are public to support schedule sharing links (?uid=<userId>), friend search, and course student counts
+      allow get, list: if true;
+
+      allow create: if (isOwner(userId) || isAdmin()) &&
+        isValidUserDoc(request.resource.data) &&
+        (!('level' in request.resource.data) || request.resource.data.level == 0 || isAdmin());
+
+      allow update: if isValidUserDoc(request.resource.data) && (
+        (
+          isAuthenticated() &&
+          isFriendFieldsUpdateOnly() &&
+          areFriendListsProtectedOnUpdate()
+        ) ||
+        (
+          isOwner(userId) &&
+          isLevelUnchangedForNonAdmin() &&
+          (!('level' in resource.data) || resource.data.level != 1) &&
+          (!('level' in request.resource.data) || request.resource.data.level != 1) &&
+          areFriendListsProtectedOnUpdate() &&
+          isUsernameProtectedOnUpdate()
+        ) ||
+        (
+          !isOwner(userId) &&
+          (!('level' in resource.data) || resource.data.level != 1) &&
+          (!('level' in request.resource.data) || request.resource.data.level != 1) &&
+          areFriendListsProtectedOnUpdate() &&
+          isUsernameProtectedOnUpdate() &&
+          canModifyUserRoles()
+        ) ||
+        isAdmin()
+      );
+
+      allow delete: if isOwner(userId) || isAdmin();
+
+      match /semesters/{semesterId} {
+        allow get, list: if true;
+
+        allow create: if isOwner(userId) && isValidScheduleDoc(request.resource.data);
+        allow update: if isOwner(userId) && isValidScheduleDoc(request.resource.data);
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+    }
+
+    // Permission levels collection, publicly readable, writable only by administrators
+    match /permissionLevels/{levelId} {
+      allow get, list: if true;
+      allow create, update: if isAdmin() && isValidPermissionLevelDoc(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Publicly readable course feedback, append-only for authenticated users
+    match /courseFeedback/{courseId} {
+      allow get: if true;
+      allow list: if false;
+
+      allow create: if isAuthenticated() &&
+        isValidCourseFeedback(request.resource.data) &&
+        request.resource.data.posts.size() == 1;
+
+      allow update: if isAuthenticated() &&
+        isValidCourseFeedback(request.resource.data) &&
+        request.resource.data.posts.size() == resource.data.posts.size() + 1 &&
+        request.resource.data.posts.hasAll(resource.data.posts);
+
+      allow delete: if false;
+    }
+
+    // Private abuse reports for course feedback, append-only for visitors
+    match /courseFeedbackReports/{courseId} {
+      allow read: if false;
+
+      allow create: if isValidCourseFeedbackReport(request.resource.data) &&
+        request.resource.data.posts.size() == 1;
+
+      allow update: if isValidCourseFeedbackReport(request.resource.data) &&
+        request.resource.data.posts.size() == resource.data.posts.size() + 1 &&
+        request.resource.data.posts.hasAll(resource.data.posts);
+
+      allow delete: if false;
+    }
+
+    // Default deny for all other collections and documents
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -71,11 +71,23 @@ body {
 
 .modal-dialog .modal-content {
     background-color: #212529;
+    color: rgb(222, 226, 230);
 }
 
 .modal-dialog .modal-header,
 .modal-dialog .modal-footer {
     border-color: #495057;
+}
+
+.modal-dialog .close {
+    color: rgb(222, 226, 230);
+    text-shadow: none;
+    opacity: 0.8;
+}
+
+.modal-dialog .close:hover {
+    color: #ffffff;
+    opacity: 1;
 }
 
 .navbar-light .navbar-brand {
@@ -177,6 +189,166 @@ body {
 
 img[src="assets/icon-students.png"] {
     filter: brightness(2);
+}
+
+.personal-area-header,
+.personal-area-tabs {
+    border-color: #495057;
+}
+
+.personal-area-tabs .nav-link {
+    color: rgba(222, 226, 230, 0.7);
+}
+
+.personal-area-tabs .nav-link.active {
+    background-color: #2b3035;
+    color: rgb(222, 226, 230);
+    border-color: #495057 #495057 #2b3035;
+}
+
+.personal-area-tabs .nav-link:hover {
+    border-color: #495057;
+    color: #ffffff;
+}
+
+/* Friends list styles in dark mode (Personal Area, Event Friends modal, Course Friends modal) */
+.personal-area-container .list-group-item,
+.personal-area-search-panel .list-group-item,
+.event-friends-modal-container .list-group-item,
+.course-friends-modal-container .list-group-item {
+    background-color: #2b3035 !important;
+    border-color: #495057 !important;
+    color: rgb(222, 226, 230) !important;
+}
+
+.personal-area-container .list-group-item:hover,
+.personal-area-search-panel .list-group-item:hover,
+.event-friends-modal-container .list-group-item:hover,
+.course-friends-modal-container .list-group-item:hover {
+    background-color: #343a40 !important;
+}
+
+.event-friends-details-box,
+.course-friends-details-box {
+    background-color: #2b3035 !important;
+    border-color: #495057 !important;
+    color: rgb(222, 226, 230) !important;
+}
+
+.event-friends-title,
+.course-friends-title,
+.event-friends-name,
+.course-friends-name,
+.personal-area-person-name,
+.personal-area-username-line {
+    color: #ffffff !important;
+}
+
+.event-friends-subtitle,
+.event-friends-email,
+.course-friends-email,
+.personal-area-person-email,
+.personal-area-email-line,
+.personal-area-empty-state,
+.event-friends-empty,
+.course-friends-empty {
+    color: #adb5bd !important;
+}
+
+.course-friends-event-badge {
+    background-color: #0d6efd !important;
+    color: #ffffff !important;
+    border: none !important;
+}
+
+.event-friends-busy-toggle {
+    background-color: #2b3035 !important;
+    border-color: #495057 !important;
+    color: rgb(222, 226, 230) !important;
+}
+
+.event-friends-busy-toggle:hover,
+.event-friends-busy-toggle:focus {
+    background-color: #343a40 !important;
+    color: #ffffff !important;
+}
+
+.event-friends-attending-badge {
+    background-color: rgba(13, 110, 253, 0.2) !important;
+    color: #6ea8fe !important;
+    border: 1px solid rgba(13, 110, 253, 0.4) !important;
+}
+
+.personal-area-search-panel {
+    background-color: #2b3035 !important;
+    border-color: #495057 !important;
+}
+
+.personal-area-change-name-box {
+    background-color: rgba(13, 110, 253, 0.15) !important;
+    border-color: rgba(13, 110, 253, 0.4) !important;
+    color: rgb(222, 226, 230) !important;
+}
+
+#friend-schedule-banner {
+    background-color: #1e293b !important;
+    border-color: #3b82f6 !important;
+    color: #e2e8f0 !important;
+}
+
+#friend-schedule-banner .text-primary {
+    color: #60a5fa !important;
+}
+
+.admin-golden-gradient,
+.personal-area-person-name.admin-golden-gradient,
+.personal-area-username-line.admin-golden-gradient,
+.course-friends-name.admin-golden-gradient,
+.event-friends-name.admin-golden-gradient {
+    background: linear-gradient(135deg, #ffd700 0%, #ffe680 25%, #e6a817 50%, #fff2a8 75%, #cca010 100%) !important;
+    -webkit-background-clip: text !important;
+    -webkit-text-fill-color: transparent !important;
+    background-clip: text !important;
+    color: #ffd700 !important;
+}
+
+.role-atmosphere-gradient,
+.personal-area-person-name.role-atmosphere-gradient,
+.personal-area-username-line.role-atmosphere-gradient,
+.course-friends-name.role-atmosphere-gradient,
+.event-friends-name.role-atmosphere-gradient {
+    background: linear-gradient(135deg, #ff6b6b 0%, #ff4757 35%, #ff7979 70%, #ee5253 100%) !important;
+    -webkit-background-clip: text !important;
+    -webkit-text-fill-color: transparent !important;
+    background-clip: text !important;
+    color: #ff6b6b !important;
+}
+
+.badge-role-atmosphere {
+    background-color: #e63946 !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    box-shadow: 0 1px 4px rgba(230, 57, 70, 0.5) !important;
+}
+
+.badge-role-system-god {
+    background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 50%, #d97706 100%) !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.25) !important;
+    box-shadow: 0 1px 5px rgba(245, 158, 11, 0.5) !important;
+}
+
+.badge-role-custom {
+    background-color: #6366f1 !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.2) !important;
+    box-shadow: 0 1px 4px rgba(99, 102, 241, 0.45) !important;
+}
+
+.badge-role-user {
+    background-color: #4b5563 !important;
+    color: #e5e7eb !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
 }
 
 }

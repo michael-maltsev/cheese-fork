@@ -1,6 +1,17 @@
+.available-slots-button-container {
+    margin-top: 15px;
+    margin-bottom: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.available-slots-button-item {
+    cursor: pointer;
+}
+
 .course-button-list-badge-container {
     /* margin: 20px 0 10px 0; */
-    margin-top: 20px;
+    margin-top: 10px;
     margin-bottom: 10px;
     padding: 0;
     list-style: none;
@@ -74,6 +85,37 @@
 .course-button-list-badge-text {
     font-size: 125%;
     padding: 0 .75em;
+}
+
+.course-student-count-badge {
+    margin-left: 4px;
+    padding: 0.35em 0.55em;
+    font-size: 85%;
+    background-color: rgba(0, 0, 0, 0.45);
+    color: #fff;
+}
+
+.course-student-count-icon {
+    font-size: 90%;
+}
+
+.course-friend-count-badge {
+    margin-left: 4px;
+    padding: 0.35em 0.55em;
+    font-size: 85%;
+    background-color: #dc3545;
+    color: #fff;
+    cursor: pointer;
+    transition: transform 0.15s ease-in-out;
+}
+
+.course-friend-count-badge:hover {
+    transform: scale(1.06);
+}
+
+.course-friend-count-icon {
+    font-size: 90%;
+    margin-left: 2px;
 }
 
 /* Fix tooltip arrow direction */
@@ -193,4 +235,37 @@
     border-color: rgba(220, 53, 69, 0.8);
     color: rgba(220, 53, 69, 1);
     transform: scale(1.1);
+}
+
+/* Course friends modal styles */
+.course-friends-details-box {
+    background-color: #f8f9fa;
+    border-color: #dee2e6;
+}
+
+.course-friends-title {
+    color: #212529;
+}
+
+.course-friends-item {
+    background-color: #ffffff;
+    border-color: #dee2e6;
+    color: #212529;
+}
+
+.course-friends-name {
+    color: #212529;
+}
+
+.course-friends-email {
+    color: #6c757d;
+}
+
+.course-friends-empty {
+    color: #6c757d;
+}
+
+.course-friends-event-badge {
+    font-size: 80%;
+    padding: 0.35em 0.55em;
 }

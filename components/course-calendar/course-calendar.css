@@ -47,6 +47,57 @@
     background: linear-gradient(to top, rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.1));
 }
 
+.calendar-item-badges-container {
+    position: absolute;
+    bottom: 2px;
+    left: 3px;
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    pointer-events: auto;
+}
+
+.calendar-item-friend-badge {
+    background-color: #dc3545 !important;
+    color: #fff !important;
+    padding: 1px 5px;
+    border-radius: 9px;
+    font-size: 11px;
+    font-weight: bold;
+    line-height: 1.2;
+    display: inline-flex;
+    align-items: center;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    cursor: pointer;
+    pointer-events: auto;
+    transition: transform 0.15s ease-in-out;
+}
+
+.calendar-item-friend-badge:hover {
+    transform: scale(1.1);
+}
+
+.calendar-item-friend-badge i {
+    margin-left: 3px;
+    font-size: 10px;
+}
+
+.calendar-item-shared-me-badge {
+    background-color: #007bff !important;
+    color: #fff !important;
+    padding: 2px 5px;
+    border-radius: 9px;
+    font-size: 10px;
+    line-height: 1.2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    cursor: default;
+    pointer-events: auto;
+}
+
 .calendar-item-selected:active {
     background: linear-gradient(to bottom, rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.1));
 }
@@ -106,4 +157,61 @@
 
 .course-calendar .custom-event {
     cursor: move;
+}
+
+/* Event friends modal styles */
+.event-friends-details-box {
+    background-color: #f8f9fa;
+    border-color: #dee2e6;
+}
+
+.event-friends-title {
+    color: #212529;
+}
+
+.event-friends-subtitle {
+    color: #6c757d;
+}
+
+.event-friends-item {
+    background-color: #ffffff;
+    border-color: #dee2e6;
+    color: #212529;
+}
+
+.event-friends-name {
+    color: #212529;
+}
+
+.event-friends-email {
+    color: #6c757d;
+}
+
+.event-friends-empty {
+    color: #6c757d;
+}
+
+.event-friends-busy-toggle {
+    background-color: #f8f9fa;
+    border-color: #dee2e6;
+    color: #495057;
+    transition: background-color 0.15s ease-in-out;
+}
+
+.event-friends-busy-toggle:hover,
+.event-friends-busy-toggle:focus {
+    background-color: #e9ecef;
+    color: #212529;
+    box-shadow: none;
+}
+
+.event-friends-attending-badge {
+    background-color: #e7f1ff;
+    color: #0056b3;
+    border: 1px solid #b6d4fe;
+    font-size: 80%;
+    font-weight: 600;
+    padding: 0.3em 0.6em;
+    white-space: normal;
+    text-align: right;
 }
